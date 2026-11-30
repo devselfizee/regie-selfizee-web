@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { api, qs, type LieuFiche, type ResumeMedias, type StatsLieu } from "@/lib/api";
+import { api, ErreurApi, qs, type LieuFiche, type ResumeMedias, type StatsLieu } from "@/lib/api";
 import { MenuExport } from "@/components/BoutonExport";
 import { Gate, useDroits } from "@/lib/perms";
 import { date, dateHeure, JOURS_SEMAINE, nombre, parametreUrl, telephoneLisible } from "@/lib/format";
@@ -63,6 +63,16 @@ export function FicheLieu({ id, ongletInitial }: { id: number; ongletInitial?: s
     enabled: a("medias.view") && !!lieu.data && lieu.data.statut !== "PROSPECT",
   });
 
+  // Lieu supprimé, inexistant, ou hors des lieux de la personne connectée : l'API répond 404 sans dire lequel
+  if (lieu.error instanceof ErreurApi && lieu.error.status === 404) {
+    return (
+      <div className="mx-auto max-w-md py-20 text-center">
+        <h1 className="text-lg font-semibold">Lieu introuvable</h1>
+        <p className="mt-2 text-sm text-ink-2">Ce lieu n&apos;existe pas, a été supprimé, ou ne fait pas partie des lieux auxquels vous avez accès.</p>
+        <Link href="/lieux" className="bouton-second mt-6 inline-block">Retour à la liste des lieux</Link>
+      </div>
+    );
+  }
   if (lieu.error) return <Erreur erreur={lieu.error} />;
   if (!lieu.data) return <Chargement />;
   const l = lieu.data;
