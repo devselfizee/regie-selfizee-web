@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, envoyerFichier, type EvenementBooth, type EvenementPonctuel, type FicheEvenementLieu, type GrilleTarifs } from "@/lib/api";
-import { depuis, euros, jour } from "@/lib/format";
+import { depuis, euros, jour, plusVieuxQue } from "@/lib/format";
 import { usePerm } from "@/lib/perms";
 import { affiche, creneauBooth, duAu, etatPublication, instants, maintenantParis, periode } from "@/lib/programmation";
 import { Badge, Erreur } from "./Etat";
@@ -366,14 +366,25 @@ function SurLesBornes({ code, version, installations, booth = false, surMesureDe
                   `a pris la version booth : logiciel à mettre à jour${b.logicielVersion ? ` (v${b.logicielVersion})` : ""}`,
                   `Après le dépôt du zip, la borne a chargé l'événement chez booth (version 0) : son logiciel est d'avant l'avenant du 24/11/2026`,
                 ] as const)
+            : enCours && !booth && enCours.version < version
+              ? // La dernière trace de la borne porte sur une version dépassée : elle n'est pas revenue chercher la nouvelle
+                ([
+                  "text-warn-ink",
+                  `v${version} pas encore demandée par la borne (dernière trace : v${enCours.version} ${ETAPES_INSTALLATION[enCours.etat] ?? enCours.etat.toLowerCase()} ${depuis(enCours.le)})`,
+                  `La borne n'a pas redemandé cet événement depuis la publication de la version ${version}`,
+                ] as const)
             : enCours
-              ? (["text-warn-ink", `v${enCours.version} ${ETAPES_INSTALLATION[enCours.etat] ?? enCours.etat.toLowerCase()}`, depuis(enCours.le)] as const)
+              ? (["text-warn-ink", `v${enCours.version} ${ETAPES_INSTALLATION[enCours.etat] ?? enCours.etat.toLowerCase()} ${depuis(enCours.le)}`, depuis(enCours.le)] as const)
               : installe
                 ? (["text-warn-ink", `v${installe.version} installée, v${version} pas encore`, `v${installe.version} installée ${depuis(installe.le)}`] as const)
                 : (["text-ink-muted", booth ? "pas encore chargé" : "pas encore téléchargé", booth ? "La borne n'a pas encore signalé ce code" : "Aucun téléchargement de cet événement par cette borne"] as const);
+        // Borne pas à jour et sans signe de vie depuis plus d'une heure : elle ne viendra pas chercher la version
+        const muette = !aJour && b.dernierHeartbeat !== undefined && plusVieuxQue(b.dernierHeartbeat, 60);
+        const signe = b.dernierHeartbeat === undefined ? "" : ` · dernier signe de vie de la borne : ${depuis(b.dernierHeartbeat)}`;
         return (
-          <li key={b.id} className={ton} title={titre}>
+          <li key={b.id} className={ton} title={`${titre}${signe}`}>
             <span className="font-medium">{b.identifiant}</span> · {texte}
+            {muette && <span className="text-bad"> · borne sans signe de vie {b.dernierHeartbeat ? `depuis ${depuis(b.dernierHeartbeat).replace("il y a ", "")}` : "jusqu'ici"}</span>}
           </li>
         );
       })}

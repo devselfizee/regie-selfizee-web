@@ -26,6 +26,8 @@ export interface BorneDuLieu {
   id: number;
   identifiant: string;
   logicielVersion: string | null;
+  /** Dernier signe de vie reçu de la borne ; absent tant que l'API ne le donne pas */
+  dernierHeartbeat?: string | null;
 }
 
 /** Pourquoi le fichier choisi serait refusé d'avance (pas un .zip, plus de 100 Mo) ; null s'il peut partir. */

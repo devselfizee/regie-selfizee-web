@@ -105,6 +105,11 @@ export const OPTIONS_MOYENS = [
  */
 export const libelleMoyen = (moyen: string, statut: string) => (moyen === "AUTRE" && statut !== "ACCEPTEE" ? "—" : (MOYENS[moyen] ?? moyen));
 
+/** Vrai si cette date est absente ou plus vieille que tant de minutes (borne sans signe de vie, par exemple). */
+export function plusVieuxQue(iso: string | null | undefined, minutes: number): boolean {
+  return !iso || Date.now() - new Date(iso).getTime() > minutes * 60_000;
+}
+
 /** "il y a 3 h" — pour l'état des bornes */
 export function depuis(iso: string | null | undefined): string {
   if (!iso) return "jamais";
