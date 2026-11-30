@@ -42,6 +42,8 @@ function Formulaire({ lieuId, donnees }: { lieuId: number; donnees: ReponseInfos
       client.setQueryData(["infos-borne", lieuId], d);
       // Les fiches événement affichent les réglages avec ces infos
       client.invalidateQueries({ queryKey: ["evenement-lieu", lieuId] });
+      // Les événements du lieu passent « à publier » : leur état est relu
+      client.invalidateQueries({ queryKey: ["evenements-ponctuels", lieuId] });
     },
   });
 

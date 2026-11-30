@@ -543,6 +543,26 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
   const [versDefaut, setVersDefaut] = useState<EvenementPonctuel | null>(null);
   const [boothModifie, setBoothModifie] = useState<EvenementBooth | null>(null);
   const [boothVersDefaut, setBoothVersDefaut] = useState<EvenementBooth | null>(null);
+  // « Publier » / « Republier » depuis la liste (eid null : l'événement par défaut). Republier sans modification crée
+  // une nouvelle version, que les bornes retéléchargent : plus besoin d'une fausse modification pour forcer la mise à jour.
+  const publier = useMutation({
+    mutationFn: (eid: number | null) => api(`/lieux/${lieuId}/${eid === null ? "evenement" : `evenements-ponctuels/${eid}`}/publier`, { method: "POST" }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["evenement-lieu", lieuId] });
+      client.invalidateQueries({ queryKey: ["evenements-ponctuels", lieuId] });
+      client.invalidateQueries({ queryKey: ["evenements-installations", lieuId] });
+    },
+  });
+  const actionPublier = (e: { eid: number | null; nom: string; version: number; modifie: boolean }) => ({
+    libelle: e.modifie ? "Publier" : "Republier",
+    aide: e.modifie ? "Envoie cette version aux bornes" : "Nouvelle version sans modification : les bornes la retéléchargent",
+    onClick: () => {
+      const question = e.modifie
+        ? `Publier « ${e.nom} » ? Les bornes du lieu chargeront la version ${e.version + 1}.`
+        : `Republier « ${e.nom} » sans modification ? La version ${e.version + 1} sera créée et les bornes du lieu la retéléchargeront.`;
+      if (confirm(question)) publier.mutate(e.eid);
+    },
+  });
   // Retirer le booth du par défaut : il redevient un créneau daté, l'événement par défaut de la Régie reprend
   const retirerDefaut = useMutation({
     mutationFn: (bid: number) => api(`/lieux/${lieuId}/evenements-booth/${bid}/par-defaut`, { method: "PUT", json: { actif: false } }),
@@ -706,7 +726,12 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                       libelle="Actions sur l'événement par défaut"
                       actions={[
                         { libelle: "Galerie", aide: "Photos et vidéos des séances", href: `${pageEvenement(lieuId)}/galerie` },
-                        ...(peutModifier ? [{ libelle: "Dupliquer", aide: "Mêmes cadres, tarifs et options", onClick: () => setCopie({ eid: null, nom: "Événement par défaut" }) }] : []),
+                        ...(peutModifier
+                          ? [
+                              actionPublier({ eid: null, nom: "Événement par défaut", version: defaut.version, modifie: defaut.modifieDepuisPublication }),
+                              { libelle: "Dupliquer", aide: "Mêmes cadres, tarifs et options", onClick: () => setCopie({ eid: null, nom: "Événement par défaut" }) },
+                            ]
+                          : []),
                       ]}
                     />
                   )}
@@ -788,6 +813,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                         { libelle: "Galerie", aide: "Photos et vidéos des séances", href: `${pageEvenement(lieuId, e.id)}/galerie` },
                         ...(peutModifier
                           ? [
+                              actionPublier({ eid: e.id, nom: e.nom, version: e.version, modifie: e.modifieDepuisPublication }),
                               { libelle: "Dupliquer", aide: "Mêmes cadres, tarifs et options", onClick: () => copier(e) },
                               { libelle: "Utiliser comme événement par défaut", aide: "Le par défaut reprend son contenu et garde son code", onClick: () => setVersDefaut(e) },
                               {
@@ -814,6 +840,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
       {supprimer.error && <div className="mt-3"><Erreur erreur={supprimer.error} /></div>}
       {supprimerBooth.error && <div className="mt-3"><Erreur erreur={supprimerBooth.error} /></div>}
       {retirerDefaut.error && <div className="mt-3"><Erreur erreur={retirerDefaut.error} /></div>}
+      {publier.error && <div className="mt-3"><Erreur erreur={publier.error} /></div>}
       {recupererZip.error && <div className="mt-3"><Erreur erreur={recupererZip.error} /></div>}
 
       <Modale titre={copie ? `Dupliquer « ${copie.nom} »` : "Dupliquer"} ouverte={copie !== null} onFermer={() => setCopie(null)}>

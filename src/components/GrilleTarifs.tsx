@@ -234,6 +234,8 @@ export function TarifsBase() {
       client.invalidateQueries({ queryKey: ["tarifs-base"] });
       client.invalidateQueries({ queryKey: ["tarifs-lieu"] });
       client.invalidateQueries({ queryKey: ["evenement-lieu"] });
+      // Les événements qui reprennent ces tarifs passent « à publier » : leur état est relu
+      client.invalidateQueries({ queryKey: ["evenements-ponctuels"] });
     },
   });
   if (error) return <Erreur erreur={error} />;
@@ -319,6 +321,7 @@ export function TarifsDuLieu({ lieuId }: { lieuId: number }) {
       setBrouillon(null);
       client.setQueryData(["tarifs-lieu", lieuId], d);
       client.invalidateQueries({ queryKey: ["evenement-lieu", lieuId] });
+      client.invalidateQueries({ queryKey: ["evenements-ponctuels", lieuId] });
       client.invalidateQueries({ queryKey: ["suivi", lieuId] });
     },
   });

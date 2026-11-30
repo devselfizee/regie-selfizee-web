@@ -182,7 +182,9 @@ function Editeur({ lieuId, eid, enseigne, fiche, programmes }: { lieuId: number;
   const publication = aJour ? (
     <Etat ton="ok">Publié · version {fiche.version} du {jourMois(fiche.publieeLe)} · rien à publier</Etat>
   ) : cree ? (
-    <Etat ton="warn">Modifications non publiées · version {fiche.version} du {jourMois(fiche.publieeLe)} sur la borne</Etat>
+    <span title="La fiche, ses cadres, ou ce qu'elle reprend du lieu : tarifs de base ou du lieu, infos et contacts, horaires">
+      <Etat ton="warn">Modifications non publiées · version {fiche.version} du {jourMois(fiche.publieeLe)} sur la borne</Etat>
+    </span>
   ) : (
     <Etat ton="warn">Jamais publié : la borne ne le connaît pas</Etat>
   );
@@ -238,14 +240,22 @@ function Editeur({ lieuId, eid, enseigne, fiche, programmes }: { lieuId: number;
               {zipEnCours ? "Préparation…" : "Télécharger"}
             </button>
             {peutModifier && (
+              // Toujours possible : sans modification, « Republier » crée une nouvelle version que les bornes retéléchargent
               <button
                 type="button"
-                className="bouton"
-                disabled={publier.isPending || aJour}
-                title={aJour ? "Rien à publier : la borne a la dernière version" : `Fige cette version${fiche.code ? ` ; la borne la charge quand on tape ${fiche.code}` : ""}`}
-                onClick={() => publier.mutate()}
+                className={aJour ? "bouton-second" : "bouton"}
+                disabled={publier.isPending}
+                title={
+                  aJour
+                    ? "Rien n'a changé. Republier crée quand même une nouvelle version : les bornes du lieu la retéléchargent"
+                    : `Fige cette version${fiche.code ? ` ; la borne la charge quand on tape ${fiche.code}` : ""}`
+                }
+                onClick={() => {
+                  if (aJour && !confirm(`Republier sans modification ? La version ${fiche.version + 1} sera créée et les bornes du lieu la retéléchargeront.`)) return;
+                  publier.mutate();
+                }}
               >
-                {publier.isPending ? "Publication…" : "Publier"}
+                {publier.isPending ? "Publication…" : aJour ? "Republier" : "Publier"}
               </button>
             )}
           </div>

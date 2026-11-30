@@ -124,6 +124,9 @@ function Formulaire({ lieu, refs, statut }: { lieu?: LieuFiche; refs: Referentie
     onSuccess: (res) => {
       client.invalidateQueries({ queryKey: ["lieux"] });
       client.invalidateQueries({ queryKey: ["lieu", res.id] });
+      // Horaires modifiés : les événements du lieu passent « à publier »
+      client.invalidateQueries({ queryKey: ["evenement-lieu", res.id] });
+      client.invalidateQueries({ queryKey: ["evenements-ponctuels", res.id] });
       router.push(`/lieux/${res.id}`);
     },
   });
