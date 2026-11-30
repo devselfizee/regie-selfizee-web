@@ -52,7 +52,8 @@ function Bornes() {
   const [recherche, setRecherche] = useState("");
   const [gammeId, setGammeId] = useState("");
   // Notre parc par défaut (demande de Sébastien du 13/11)
-  const [parc, setParc] = useState("SELFIZEE");
+  // Tous les parcs par défaut (demande de Sébastien du 30/11/2026)
+  const [parc, setParc] = useState("");
   const { data: ref } = useReferentiel();
   const q = recherche.trim().toLowerCase();
   const visibles = (data ?? []).filter(

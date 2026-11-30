@@ -80,6 +80,8 @@ function Editeur({ lieuId, eid, enseigne, fiche, programmes }: { lieuId: number;
   const client = useQueryClient();
   const router = useRouter();
   const peutModifier = usePerm("evenements.edit");
+  // Accès client : fait ses événements sans toucher aux prix (demande de Sébastien du 30/11/2026)
+  const peutTarifs = usePerm("evenements.tarifs_edit");
   const chemins = cheminsEvenement(lieuId, eid);
   const cle = ["evenement-lieu", lieuId, eid ?? "habituel"];
   const [r, setR] = useState<ReglagesEvenement>(fiche.reglages);
@@ -341,8 +343,11 @@ function Editeur({ lieuId, eid, enseigne, fiche, programmes }: { lieuId: number;
             <AmbianceEvenement r={r} setR={setR} apiEvenement={chemins.api} lieuId={lieuId} enseigne={enseigne} enregistre={fiche.enregistre} />
           </Bloc>
 
-          <Bloc id="tarifs" numero={4} titre="Tarifs" actions={<ChoixTarifs t={t} maj={majTarifs} tarifsLieu={fiche.tarifsLieu} />}>
-            <TarifsEvenement t={t} maj={majTarifs} tarifsLieu={fiche.tarifsLieu} enseigne={enseigne} />
+          <Bloc id="tarifs" numero={4} titre="Tarifs" actions={peutTarifs ? <ChoixTarifs t={t} maj={majTarifs} tarifsLieu={fiche.tarifsLieu} /> : undefined}>
+            {!peutTarifs && <p className="mb-3 text-sm text-ink-2">Les tarifs sont fixés par Selfizee : contactez-nous pour les changer.</p>}
+            <fieldset disabled={!peutTarifs} className="min-w-0 disabled:opacity-80">
+              <TarifsEvenement t={t} maj={majTarifs} tarifsLieu={fiche.tarifsLieu} enseigne={enseigne} />
+            </fieldset>
           </Bloc>
 
           <Bloc id="borne" numero={5} titre="À la borne">

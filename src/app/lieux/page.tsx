@@ -42,7 +42,8 @@ function ListeLieux() {
   const [antenneId, setAntenneId] = useState("");
   const [gammeId, setGammeId] = useState("");
   // Notre parc par défaut (demande de Sébastien du 13/11)
-  const [parc, setParc] = useState("SELFIZEE");
+  // Tous les parcs par défaut (demande de Sébastien du 30/11/2026)
+  const [parc, setParc] = useState("");
   // Liste ou carte (retour de Sébastien) ; analyse du parc (maquette lieux.html), avec le droit de voir les ventes
   const demande = useSearchParams().get("onglet");
   const [vue, choisirVue] = useState<"liste" | "carte" | "analyse">(demande === "carte" || demande === "analyse" ? demande : "liste");
