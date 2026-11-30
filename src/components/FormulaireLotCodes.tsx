@@ -33,6 +33,8 @@ export function FormulaireLot({ lieux = [], lieuFixe, onCree }: { lieux?: LieuLi
   const [pourcentage, setPourcentage] = useState("30");
   const [lieuId, setLieuId] = useState(lieuFixe ? String(lieuFixe) : "");
   const [seulementLieu, setSeulementLieu] = useState(!!lieuFixe);
+  // Afficher sur la borne ce qu'il reste sur le code (pack de photos acheté), demande de Sébastien du 27/11/2026
+  const [afficherRestant, setAfficherRestant] = useState(false);
   const [expireLe, setExpireLe] = useState(dansUnAn);
   const creer = useMutation({
     mutationFn: () =>
@@ -47,6 +49,7 @@ export function FormulaireLot({ lieux = [], lieuFixe, onCree }: { lieux?: LieuLi
           pourcentage: type === "POURCENTAGE" ? Number(pourcentage) : undefined,
           lieuId: lieuId ? Number(lieuId) : null,
           seulementLieu: !!lieuId && seulementLieu,
+          afficherRestant,
           expireLe,
         },
       }),
@@ -136,6 +139,13 @@ export function FormulaireLot({ lieux = [], lieuFixe, onCree }: { lieux?: LieuLi
           <input type="radio" name="portee" checked={seulementLieu && !!lieuId} onChange={() => setSeulementLieu(true)} /> Seulement sur les bornes de ce lieu
         </label>
       </fieldset>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={afficherRestant} onChange={(e) => setAfficherRestant(e.target.checked)} />
+        <span>
+          Afficher le décompte restant sur la borne
+          <span className="block text-xs text-ink-muted">Ex. un pack de photos acheté : le client voit combien il lui en reste.</span>
+        </span>
+      </label>
 
       <p className="text-sm text-ink-2">
         {codeChoisi ? <>Le code <span className="font-mono font-medium">{codeChoisi}</span></> : <>{nombre(Number(nbCodes) || 0)} code{Number(nbCodes) > 1 ? "s" : ""} de 5 caractères</>} · {apercu} chacun · jusqu&apos;au {expireLe ? jour(expireLe) : "—"}.

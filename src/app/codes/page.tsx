@@ -38,6 +38,7 @@ interface CodeRemise {
   restant: number;
   lieu: { id: number; enseigne: string } | null;
   seulementLieu: boolean;
+  afficherRestant: boolean;
   expireLe: string;
   creeLe: string;
   desactiveLe: string | null;
@@ -302,8 +303,9 @@ function ModifierLot({ c, nbCodes }: { c: Detail; nbCodes: number }) {
   const [ouvert, setOuvert] = useState(false);
   const [quantite, setQuantite] = useState(String(c.quantite));
   const [expireLe, setExpireLe] = useState(c.expireLe.slice(0, 10));
+  const [afficherRestant, setAfficherRestant] = useState(c.afficherRestant);
   const modifier = useMutation({
-    mutationFn: () => api(`/codes-remise/lots/${c.lotId}/modifier`, { method: "POST", json: { quantite: Number(quantite), expireLe } }),
+    mutationFn: () => api(`/codes-remise/lots/${c.lotId}/modifier`, { method: "POST", json: { quantite: Number(quantite), expireLe, afficherRestant } }),
     onSuccess: () => {
       setOuvert(false);
       client.invalidateQueries({ queryKey: ["codes-remise"] });
@@ -334,6 +336,9 @@ function ModifierLot({ c, nbCodes }: { c: Detail; nbCodes: number }) {
           <input className="champ" type="date" required value={expireLe} onChange={(e) => setExpireLe(e.target.value)} />
         </label>
       </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={afficherRestant} onChange={(e) => setAfficherRestant(e.target.checked)} /> Afficher le décompte restant sur la borne
+      </label>
       {nbCodes > 1 && <p className="text-xs text-warn-ink">S&apos;applique aux {nombre(nbCodes)} codes du lot #{c.lotId}.</p>}
       <div className="flex items-center gap-2">
         <button type="submit" className="bouton" disabled={modifier.isPending}>Enregistrer</button>
@@ -368,6 +373,7 @@ function DetailCode({ id }: { id: number }) {
           {c.lieu ? <Link className="hover:underline" href={`/lieux/${c.lieu.id}`}>{c.lieu.enseigne}</Link> : "—"} · {c.seulementLieu && c.lieu ? "valable dans ce lieu seulement" : "valable sur toutes les bornes"}
         </dd>
         <dt className="text-ink-2">Valable jusqu&apos;au</dt><dd>{jour(c.expireLe)}</dd>
+        <dt className="text-ink-2">Sur la borne</dt><dd>{c.afficherRestant ? "le décompte restant est affiché" : "décompte restant masqué"}</dd>
         <dt className="text-ink-2">Lot</dt><dd>#{c.lotId}{c.libelle ? ` ${c.libelle}` : ""}</dd>
         <dt className="text-ink-2">Généré</dt>
         <dd>
