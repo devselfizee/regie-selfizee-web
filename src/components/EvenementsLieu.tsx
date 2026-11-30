@@ -21,6 +21,8 @@ import { ChampsSurMesure, refusFichier, telechargerZip, type BorneDuLieu } from 
 // propose aussi un « Événement booth » : un code booth saisi sans vérification, programmé sur un créneau, que la borne
 // charge elle-même (pas de fiche, pas de publication). Depuis l'avenant du 24/11/2026, un créneau booth peut être
 // « sur mesure » : dans sa fenêtre, la case et le dépôt du zip, servi aux bornes à la place de booth (SurMesureBooth.tsx).
+// Depuis le 30/11/2026, un événement booth peut devenir le par défaut du lieu (menu ⋯ › « Utiliser comme événement par
+// défaut ») : il tourne hors programmation à la place du par défaut de la Régie, et prend la première ligne du tableau.
 
 /** « 12/11/2026 à 20:00 → 13/11/2026 à 06:00 » (en-tête de la fiche événement). */
 export function dates(e: { dateDebut: string; dateFin: string; heureDebut?: string | null; heureFin?: string | null }) {
@@ -226,6 +228,9 @@ export function FormEvenementBooth({ lieuId, onAnnuler, booth, bornes }: { lieuI
           <input className="champ" type="time" value={heureFin} onChange={(e) => setHeureFin(e.target.value)} />
         </label>
       </div>
+      {creneau?.parDefaut && (
+        <p className="text-xs text-ink-2">Événement par défaut du lieu : il tourne hors programmation, ces dates ne comptent pas tant qu&apos;il le reste.</p>
+      )}
       {code.length > 0 && !codeValide && <p role="alert" className="text-sm text-crit-ink">Le code fait 3 à 8 lettres ou chiffres.</p>}
       {finAvantDebut && <p role="alert" className="text-sm text-crit-ink">La fin est avant le début.</p>}
       <ChampsSurMesure
@@ -399,6 +404,40 @@ function EtatPublie({ version, publieeLe, modifie }: { version: number; publieeL
   );
 }
 
+/**
+ * « Utiliser comme événement par défaut » pour un événement booth : il tourne hors programmation, à la place du par
+ * défaut de la Régie. Rien n'est copié ni supprimé : retirer le par défaut rend la main à l'événement de la Régie.
+ */
+function BoothParDefaut({ lieuId, booth, onFermer }: { lieuId: number; booth: EvenementBooth; onFermer: () => void }) {
+  const client = useQueryClient();
+  const definir = useMutation({
+    mutationFn: () => api(`/lieux/${lieuId}/evenements-booth/${booth.id}/par-defaut`, { method: "PUT", json: { actif: true } }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["evenements-booth", lieuId] });
+      onFermer();
+    },
+  });
+  return (
+    <div className="space-y-4 text-sm">
+      <p>
+        Les bornes du lieu feront tourner <b>{booth.nom ?? `Booth ${booth.code}`}</b> ({booth.code}) <b>tout le temps, hors programmation</b>, à la place de
+        l&apos;événement par défaut de la Régie. Ses dates ne comptent plus. Un événement programmé garde la priorité pendant son créneau.
+      </p>
+      <p className="text-ink-2">
+        C&apos;est un événement booth : pendant qu&apos;il tourne, la galerie, la page souvenir et les réglages de l&apos;événement par défaut de la Régie ne servent
+        pas. L&apos;événement de la Régie n&apos;est pas supprimé : il reprend dès que vous retirez celui-ci du par défaut.
+      </p>
+      {definir.error && <Erreur erreur={definir.error} />}
+      <div className="-mx-4 -mb-4 flex justify-end gap-2 border-t border-line px-4 py-3">
+        <button type="button" className="bouton-second" onClick={onFermer}>Annuler</button>
+        <button type="button" className="bouton" disabled={definir.isPending} onClick={() => definir.mutate()}>
+          {definir.isPending ? "Enregistrement…" : "Utiliser comme événement par défaut"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 type Filtre = "avenir" | "passes" | "tous";
 const sansAccents = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 const COLONNES = 5;
@@ -480,7 +519,15 @@ function DevenirDefaut({ lieuId, e, onFermer }: { lieuId: number; e: EvenementPo
 type Ligne = (EvenementPonctuel & { origine: "regie" }) | (ReturnType<typeof creneauBooth> & { booth: EvenementBooth });
 
 /** Bloc « Événements » de l'onglet Configuration : la ligne « Par défaut », puis les événements personnalisés et les créneaux booth. */
-export function EvenementsLieu({ lieuId, defaut, liste, booth }: { lieuId: number; defaut: FicheEvenementLieu; liste: EvenementPonctuel[]; booth: EvenementBooth[] }) {
+export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = null }: {
+  lieuId: number;
+  defaut: FicheEvenementLieu;
+  liste: EvenementPonctuel[];
+  /** Créneaux booth datés (sans le par défaut) */
+  booth: EvenementBooth[];
+  /** Événement booth par défaut du lieu : il remplace l'événement par défaut de la Régie hors programmation */
+  boothDefaut?: EvenementBooth | null;
+}) {
   const client = useQueryClient();
   const peutModifier = usePerm("evenements.edit");
   // Arrivée de chaque version sur les bornes du lieu, rafraîchie toutes les 30 s (on publie, puis on regarde la borne la charger)
@@ -495,6 +542,12 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth }: { lieuId: numbe
   const [copie, setCopie] = useState<SourceCopie | null>(null);
   const [versDefaut, setVersDefaut] = useState<EvenementPonctuel | null>(null);
   const [boothModifie, setBoothModifie] = useState<EvenementBooth | null>(null);
+  const [boothVersDefaut, setBoothVersDefaut] = useState<EvenementBooth | null>(null);
+  // Retirer le booth du par défaut : il redevient un créneau daté, l'événement par défaut de la Régie reprend
+  const retirerDefaut = useMutation({
+    mutationFn: (bid: number) => api(`/lieux/${lieuId}/evenements-booth/${bid}/par-defaut`, { method: "PUT", json: { actif: false } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["evenements-booth", lieuId] }),
+  });
   const bornesLieu = installations.data?.bornes ?? [];
   const recupererZip = useMutation({ mutationFn: (bid: number) => telechargerZip(lieuId, bid) });
   const supprimer = useMutation({
@@ -570,15 +623,77 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth }: { lieuId: numbe
             </tr>
           </thead>
           <tbody>
-            {!q && (
-              <tr className={`${LIGNE} bg-[#0E9F8A]/[0.06]`} onClick={(ev) => ouvrir(ev, pageEvenement(lieuId))}>
-                <td className="rounded-l-lg border-l-4 border-l-[#0E9F8A] px-3 py-2.5 whitespace-nowrap">
-                  <Link href={pageEvenement(lieuId)} className="font-semibold text-ink hover:text-accent">Par défaut</Link>
-                  {defaut.code && <span className={CODE} title="Code à taper sur la borne">{defaut.code}</span>}
+            {!q && boothDefaut && (
+              <tr
+                className={`${LIGNE} bg-[#0E9F8A]/[0.06]`}
+                onClick={(ev) => peutModifier && !(ev.target as HTMLElement).closest("a, button, [role=menu]") && setBoothModifie(boothDefaut)}
+              >
+                <td className="rounded-l-lg border-l-4 border-l-[#0E9F8A] px-3 py-2.5">
+                  <span className="font-semibold text-ink">Par défaut</span>
+                  <span className="ml-1.5 text-ink-2">· {boothDefaut.nom ?? "événement booth"}</span>
+                  <span className={CODE} title="Code booth, chargé par la borne">{boothDefaut.code}</span>
                 </td>
                 <td className="px-3 py-2.5 whitespace-nowrap">
                   <span className="text-ink-2" title="Affiché quand aucun événement personnalisé n'est programmé">Hors programmation</span>
                   {defautAffiche && <span className="ml-1.5 font-semibold">· en ce moment</span>}
+                </td>
+                <td className="px-3 py-2.5 text-ink-muted" title="Les tarifs sont ceux réglés dans booth">—</td>
+                <td className="px-3 py-2.5">
+                  <EtatBooth zip={boothDefaut.zip} />
+                  {boothDefaut.zip?.actif ? (
+                    <SurLesBornes code={boothDefaut.code} version={boothDefaut.zip.version} surMesureDepuis={boothDefaut.zip.publieLe} installations={installations.data} />
+                  ) : (
+                    <SurLesBornes code={boothDefaut.code} version={0} booth installations={installations.data} />
+                  )}
+                </td>
+                <td className="w-10 rounded-r-lg px-2 py-2.5 text-right">
+                  {(peutModifier || boothDefaut.zip?.etat === "complete") && (
+                    <MenuActions
+                      libelle="Actions sur l'événement booth par défaut"
+                      actions={[
+                        ...(peutModifier ? [{ libelle: "Modifier", aide: "Code, nom, événement sur mesure", onClick: () => setBoothModifie(boothDefaut) }] : []),
+                        ...(boothDefaut.zip?.etat === "complete"
+                          ? [{ libelle: "Télécharger le zip", aide: `Version ${boothDefaut.zip.version} déposée dans la Régie`, onClick: () => recupererZip.mutate(boothDefaut.id) }]
+                          : []),
+                        ...(peutModifier
+                          ? [
+                              {
+                                libelle: "Ne plus utiliser par défaut",
+                                aide: "L'événement par défaut de la Régie reprend ; celui-ci retrouve ses dates",
+                                onClick: () => retirerDefaut.mutate(boothDefaut.id),
+                              },
+                              {
+                                libelle: "Supprimer",
+                                danger: true,
+                                onClick: () =>
+                                  confirm(`Supprimer l'événement booth par défaut « ${boothDefaut.nom ?? boothDefaut.code} » ? L'événement par défaut de la Régie reprendra.`) &&
+                                  supprimerBooth.mutate(boothDefaut.id),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  )}
+                </td>
+              </tr>
+            )}
+            {!q && (
+              <tr className={`${LIGNE} ${boothDefaut ? "" : "bg-[#0E9F8A]/[0.06]"}`} onClick={(ev) => ouvrir(ev, pageEvenement(lieuId))}>
+                <td className={`rounded-l-lg px-3 py-2.5 whitespace-nowrap ${boothDefaut ? "" : "border-l-4 border-l-[#0E9F8A]"}`}>
+                  <Link href={pageEvenement(lieuId)} className="font-semibold text-ink hover:text-accent">{boothDefaut ? "Par défaut de la Régie" : "Par défaut"}</Link>
+                  {defaut.code && <span className={CODE} title="Code à taper sur la borne">{defaut.code}</span>}
+                </td>
+                <td className="px-3 py-2.5 whitespace-nowrap">
+                  {boothDefaut ? (
+                    <span className="text-ink-muted" title="Il reprend dès que l'événement booth n'est plus le par défaut, ou si son zip sur mesure n'est plus disponible">
+                      En réserve · remplacé par {boothDefaut.code}
+                    </span>
+                  ) : (
+                    <>
+                      <span className="text-ink-2" title="Affiché quand aucun événement personnalisé n'est programmé">Hors programmation</span>
+                      {defautAffiche && <span className="ml-1.5 font-semibold">· en ce moment</span>}
+                    </>
+                  )}
                 </td>
                 <td className="px-3 py-2.5"><TarifsCourts grille={defaut.reglages.tarifs} herite={defaut.reglages.tarifs.herite} /></td>
                 <td className="px-3 py-2.5">
@@ -638,7 +753,10 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth }: { lieuId: numbe
                               ? [{ libelle: "Télécharger le zip", aide: `Version ${b.zip.version} déposée dans la Régie`, onClick: () => recupererZip.mutate(b.id) }]
                               : []),
                             ...(peutModifier
-                              ? [{ libelle: "Supprimer", danger: true, onClick: () => confirm(`Retirer le créneau booth « ${e.nom} » de la programmation ?`) && supprimerBooth.mutate(b.id) }]
+                              ? [
+                                  { libelle: "Utiliser comme événement par défaut", aide: "Tourne hors programmation, à la place du par défaut de la Régie", onClick: () => setBoothVersDefaut(b) },
+                                  { libelle: "Supprimer", danger: true, onClick: () => confirm(`Retirer le créneau booth « ${e.nom} » de la programmation ?`) && supprimerBooth.mutate(b.id) },
+                                ]
                               : []),
                           ]}
                         />
@@ -695,6 +813,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth }: { lieuId: numbe
       )}
       {supprimer.error && <div className="mt-3"><Erreur erreur={supprimer.error} /></div>}
       {supprimerBooth.error && <div className="mt-3"><Erreur erreur={supprimerBooth.error} /></div>}
+      {retirerDefaut.error && <div className="mt-3"><Erreur erreur={retirerDefaut.error} /></div>}
       {recupererZip.error && <div className="mt-3"><Erreur erreur={recupererZip.error} /></div>}
 
       <Modale titre={copie ? `Dupliquer « ${copie.nom} »` : "Dupliquer"} ouverte={copie !== null} onFermer={() => setCopie(null)}>
@@ -706,6 +825,13 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth }: { lieuId: numbe
       </Modale>
       <Modale titre={boothModifie ? `Créneau booth ${boothModifie.code}` : "Créneau booth"} ouverte={boothModifie !== null} onFermer={() => setBoothModifie(null)}>
         {boothModifie && <FormEvenementBooth key={boothModifie.id} lieuId={lieuId} booth={boothModifie} bornes={bornesLieu} onAnnuler={() => setBoothModifie(null)} />}
+      </Modale>
+      <Modale
+        titre={boothVersDefaut ? `« ${boothVersDefaut.nom ?? boothVersDefaut.code} » comme événement par défaut` : "Événement par défaut"}
+        ouverte={boothVersDefaut !== null}
+        onFermer={() => setBoothVersDefaut(null)}
+      >
+        {boothVersDefaut && <BoothParDefaut key={boothVersDefaut.id} lieuId={lieuId} booth={boothVersDefaut} onFermer={() => setBoothVersDefaut(null)} />}
       </Modale>
       <Modale titre={versDefaut ? `« ${versDefaut.nom} » comme événement par défaut` : "Événement par défaut"} ouverte={versDefaut !== null} onFermer={() => setVersDefaut(null)}>
         {versDefaut && <DevenirDefaut key={versDefaut.id} lieuId={lieuId} e={versDefaut} onFermer={() => setVersDefaut(null)} />}

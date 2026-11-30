@@ -75,7 +75,7 @@ function useLargeur() {
 }
 
 /** Frise « Programmation » : d'aujourd'hui à la fin de la période, puis mois par mois vers l'avenir. */
-export function FriseProgrammation({ lieuId, defaut, liste, booth, maintenant }: { lieuId: number; defaut: FicheEvenementLieu; liste: EvenementPonctuel[]; booth: EvenementBooth[]; maintenant: string }) {
+export function FriseProgrammation({ lieuId, defaut, liste, booth, boothDefaut = null, maintenant }: { lieuId: number; defaut: FicheEvenementLieu; liste: EvenementPonctuel[]; booth: EvenementBooth[]; /** Événement booth par défaut du lieu : il tient la barre du par défaut */ boothDefaut?: EvenementBooth | null; maintenant: string }) {
   const [echelle, setEchelle] = useState<Echelle>(6);
   const [decalage, setDecalage] = useState(0);
   const bulle = useBulle();
@@ -133,13 +133,23 @@ export function FriseProgrammation({ lieuId, defaut, liste, booth, maintenant }:
             {mois.slice(1).map((m) => (
               <i key={m} aria-hidden className="absolute top-0 bottom-0 border-l border-line/70" style={{ left: `${pct(`${m}T00:00`)}%` }} />
             ))}
-            <Link
-              href={pageEvenement(lieuId)}
-              className="absolute inset-x-0 top-1.5 h-6 truncate rounded-md bg-[#0E9F8A] px-2 text-[11px] leading-6 font-bold text-white"
-              onMouseEnter={(ev) => bulle.montrer(ev, `Par défaut${defaut.code ? ` (${defaut.code})` : ""} : affiché quand rien d'autre n'est programmé`)}
-            >
-              Par défaut · tout le temps, hors programmation
-            </Link>
+            {boothDefaut ? (
+              // Un événement booth n'a pas de page : il se modifie dans la liste des événements
+              <span
+                className="absolute inset-x-0 top-1.5 h-6 truncate rounded-md bg-[#0E9F8A] px-2 text-[11px] leading-6 font-bold text-white"
+                onMouseEnter={(ev) => bulle.montrer(ev, `Par défaut : événement booth ${boothDefaut.code}, affiché quand rien d'autre n'est programmé`)}
+              >
+                Par défaut · {boothDefaut.nom ?? `Booth ${boothDefaut.code}`} ({boothDefaut.code}) · tout le temps, hors programmation
+              </span>
+            ) : (
+              <Link
+                href={pageEvenement(lieuId)}
+                className="absolute inset-x-0 top-1.5 h-6 truncate rounded-md bg-[#0E9F8A] px-2 text-[11px] leading-6 font-bold text-white"
+                onMouseEnter={(ev) => bulle.montrer(ev, `Par défaut${defaut.code ? ` (${defaut.code})` : ""} : affiché quand rien d'autre n'est programmé`)}
+              >
+                Par défaut · tout le temps, hors programmation
+              </Link>
+            )}
             {visibles.map((e) => {
               const ie = instants(e);
               const gauche = pct(ie.debut);

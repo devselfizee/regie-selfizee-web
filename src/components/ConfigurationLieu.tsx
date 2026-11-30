@@ -12,7 +12,8 @@ import { FriseProgrammation } from "./ProgrammationLieu";
 // ne montrerait que la barre du par défaut), puis un seul bloc « Événements » (la ligne « Par défaut », puis les
 // événements personnalisés), chacun avec les tarifs qu'il pratique. Le tarif du lieu se modifie dans l'édition du
 // lieu (onglet Tarifs), celui d'un événement dans sa fiche. Les créneaux booth (avenant du 18/11/2026) sont programmés
-// dans le même bloc et sur la même frise.
+// dans le même bloc et sur la même frise. Depuis le 30/11/2026, un événement booth peut être le par défaut du lieu :
+// il sort alors de la programmation datée et prend la place de la ligne « Par défaut ».
 
 /** Onglet « Configuration » de la fiche lieu. */
 export function ConfigurationLieu({ lieuId }: { lieuId: number }) {
@@ -22,11 +23,14 @@ export function ConfigurationLieu({ lieuId }: { lieuId: number }) {
   if (defaut.error || liste.error || booth.error) return <Erreur erreur={defaut.error ?? liste.error ?? booth.error} />;
   if (!defaut.data || !liste.data || !booth.data) return <Chargement />;
   const maintenant = maintenantParis();
-  const programme = [...liste.data, ...booth.data].some((e) => periode({ ...e, nom: e.nom ?? "" }, maintenant) !== "passe");
+  // Le booth par défaut n'est pas un créneau : ses dates ne comptent plus
+  const boothDefaut = booth.data.find((b) => b.parDefaut) ?? null;
+  const creneaux = booth.data.filter((b) => !b.parDefaut);
+  const programme = [...liste.data, ...creneaux].some((e) => periode({ ...e, nom: e.nom ?? "" }, maintenant) !== "passe");
   return (
     <div className="space-y-5">
-      {programme && <FriseProgrammation lieuId={lieuId} defaut={defaut.data} liste={liste.data} booth={booth.data} maintenant={maintenant} />}
-      <EvenementsLieu lieuId={lieuId} defaut={defaut.data} liste={liste.data} booth={booth.data} />
+      {programme && <FriseProgrammation lieuId={lieuId} defaut={defaut.data} liste={liste.data} booth={creneaux} boothDefaut={boothDefaut} maintenant={maintenant} />}
+      <EvenementsLieu lieuId={lieuId} defaut={defaut.data} liste={liste.data} booth={creneaux} boothDefaut={boothDefaut} />
     </div>
   );
 }

@@ -1068,6 +1068,11 @@ export interface EvenementBooth {
   dateFin: string;
   heureDebut: string | null;
   heureFin: string | null;
+  /**
+   * Événement par défaut du lieu (30/11/2026) : il tourne hors programmation, à la place du par défaut de la Régie, et
+   * ses dates ne comptent plus. Un seul par lieu. PUT …/evenements-booth/:bid/par-defaut { actif }.
+   */
+  parDefaut: boolean;
   creeLe: string;
   modifieLe: string;
   /** Zip « sur mesure » déposé pour ce code (avenant du 24/11/2026) ; null : jamais déposé, la borne prend booth */
