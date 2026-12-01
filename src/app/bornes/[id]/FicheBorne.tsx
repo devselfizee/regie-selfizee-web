@@ -10,6 +10,7 @@ import { Gate, PageGuard } from "@/lib/perms";
 import { Badge, Chargement, EnTete, Erreur, Section, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { JournalTelechargements } from "@/components/JournalTelechargements";
+import { ConnexionMqtt } from "@/components/ConnexionMqtt";
 import { FormAffectation, FormRetrait, type BornePourAffectation } from "@/components/AffectationBorne";
 import { BoutonSupprimer } from "@/components/BoutonSupprimer";
 import { axeCategorie, axeValeur, Graphique, type Jetons } from "@/components/Graphique";
@@ -85,6 +86,10 @@ function Fiche({ id }: { id: number }) {
           <SectionRentabilite id={id} />
         </Gate>
         <SectionModule borne={b} />
+        {/* État en direct et comptes MQTT (document de Sébastien du 30/11/2026) */}
+        <Gate perm="supervision.view">
+          <ConnexionMqtt borneId={id} />
+        </Gate>
         <SectionInterventions id={id} />
         <SectionCouts id={id} />
         <Section titre="Historique des emplacements">
