@@ -3,7 +3,18 @@
 import Image from "next/image";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { API_URL } from "@/lib/api";
-import { authActive, choisirCompte, compteChoisi, connexionClientsActive, initialiserAuth, sessionOuverte, type SorteCompte } from "@/lib/auth";
+import {
+  authActive,
+  choisirCompte,
+  compteChoisi,
+  compteDuDomaine,
+  connexionClientsActive,
+  initialiserAuth,
+  modeDomaines,
+  redirectionVersClients,
+  sessionOuverte,
+  type SorteCompte,
+} from "@/lib/auth";
 
 /**
  * N'affiche l'application qu'une fois l'utilisateur connecté via Keycloak. Avec la connexion des clients (realm
@@ -12,7 +23,12 @@ import { authActive, choisirCompte, compteChoisi, connexionClientsActive, initia
 export function Authentification({ children }: { children: ReactNode }) {
   // Compte retenu : session trouvée, ou choix fait à l'accueil (avec l'e-mail tapé)
   // Sans connexion des clients : pas d'accueil, connexion salarié directe (comme avant)
-  const [choixClic, setCompte] = useState<{ compte: SorteCompte; email?: string } | null>(connexionClientsActive ? null : { compte: "salarie" });
+  // Deux adresses : l'adresse décide (côté serveur, null : même écran « Connexion… » au premier rendu)
+  const [choixClic, setCompte] = useState<{ compte: SorteCompte; email?: string } | null>(() => {
+    if (!connexionClientsActive) return { compte: "salarie" };
+    const parAdresse = modeDomaines && !redirectionVersClients() ? compteDuDomaine() : null;
+    return parAdresse ? { compte: parAdresse } : null;
+  });
   const compte = choixClic?.compte ?? null;
   const [etat, setEtat] = useState<"attente" | "ok" | "erreur">(authActive ? "attente" : "ok");
   // Avant l'accueil : session déjà ouverte sur le realm du choix gardé par le navigateur (salarié par défaut) ?
@@ -20,6 +36,12 @@ export function Authentification({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!authActive || !connexionClientsActive || sso !== "verification") return;
+    if (modeDomaines) {
+      // Ancien lien d'invitation sur l'adresse des salariés : vers l'adresse des clients
+      const vers = redirectionVersClients();
+      if (vers) window.location.replace(vers);
+      return;
+    }
     const cible = compteChoisi() ?? "salarie";
     let fini = false;
     (async () => {

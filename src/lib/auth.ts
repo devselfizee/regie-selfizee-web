@@ -8,6 +8,28 @@ const REALM_SALARIES = process.env.NEXT_PUBLIC_KEYCLOAK_REALM || "konitys";
 const REALM_CLIENTS = (process.env.NEXT_PUBLIC_KEYCLOAK_REGIE_REALM ?? "").trim();
 export const connexionClientsActive = authActive && REALM_CLIENTS !== "" && REALM_CLIENTS !== REALM_SALARIES;
 
+// Deux adresses (02/12/2026) : sur le domaine des clients (ex. regie-client.orkessidev.com), connexion client directe ;
+// sur toute autre adresse, connexion salarié directe. Vide : une seule adresse, l'accueil demande l'e-mail.
+const DOMAINE_CLIENTS = (process.env.NEXT_PUBLIC_DOMAINE_CLIENTS ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+export const modeDomaines = connexionClientsActive && DOMAINE_CLIENTS !== "";
+const surDomaineClients = () => window.location.hostname.toLowerCase() === DOMAINE_CLIENTS.replace(/:\d+$/, "");
+
+/** Sorte de compte imposée par l'adresse (mode deux adresses, navigateur seulement), sinon null */
+export function compteDuDomaine(): SorteCompte | null {
+  if (!modeDomaines || typeof window === "undefined") return null;
+  return surDomaineClients() ? "client" : "salarie";
+}
+
+/**
+ * Ancien lien client (invitation envoyée avant les deux adresses : « /?compte=client ») ouvert sur l'adresse des
+ * salariés : l'adresse des clients où l'envoyer, sinon null.
+ */
+export function redirectionVersClients(): string | null {
+  if (compteDuDomaine() !== "salarie") return null;
+  if (new URLSearchParams(window.location.search).get("compte") !== "client") return null;
+  return `${window.location.protocol}//${DOMAINE_CLIENTS}/`;
+}
+
 /** Sorte de compte choisie à l'accueil : salarié (realm konitys) ou client de la Régie (realm « regie ») */
 export type SorteCompte = "salarie" | "client";
 const CLE_COMPTE = "regie.compte";
@@ -17,6 +39,8 @@ let compteMemoire: SorteCompte | null = null;
 export function compteChoisi(): SorteCompte | null {
   if (!connexionClientsActive) return "salarie";
   if (typeof window === "undefined") return null;
+  const parAdresse = compteDuDomaine();
+  if (parAdresse) return parAdresse;
   const param = new URLSearchParams(window.location.search).get("compte");
   if (param === "client" || param === "salarie") {
     choisirCompte(param);
