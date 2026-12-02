@@ -194,7 +194,8 @@ export async function jeton(): Promise<string | null> {
 
 /** Adresse de retour avec ?compte=client, seulement si le navigateur ne retient pas le choix (stockage bloqué) */
 function avecCompte(adresse: string, compte: SorteCompte): string {
-  if (compte !== "client") return adresse;
+  // Deux adresses : l'adresse suffit, pas de paramètre (adresse de retour plus simple pour Keycloak)
+  if (compte !== "client" || modeDomaines) return adresse;
   try {
     if (localStorage.getItem(CLE_COMPTE) === "client") return adresse;
   } catch {
