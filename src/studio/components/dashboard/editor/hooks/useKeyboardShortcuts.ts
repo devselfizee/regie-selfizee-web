@@ -161,6 +161,9 @@ export function useKeyboardShortcuts({
       }
       if (e.key === "v" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
+        // Une image du presse-papiers du système passe avant l'élément copié dans le studio. Copier dans le
+        // studio y dépose un texte (annoncerCopieAuSysteme, useObjectActions) : une image ne s'y trouve donc que
+        // si elle a été copiée APRÈS, et la dernière chose copiée gagne.
         // Check for image in system clipboard first. Use optional-chain
         // SAFELY — if navigator.clipboard.read is undefined (Firefox/older
         // browsers), the chain yields undefined and calling .then would

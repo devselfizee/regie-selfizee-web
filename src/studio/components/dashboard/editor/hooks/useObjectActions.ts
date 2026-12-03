@@ -6,6 +6,26 @@ import { CUSTOM_PROPS } from "../types";
 import { renumeroterShoots } from "../canvas/canvasSetup";
 import { useEditorStore } from "../store/editorStore";
 
+/**
+ * Copier un élément du studio remplace aussi le contenu du presse-papiers du système.
+ *
+ * Au collage (Ctrl+V, useKeyboardShortcuts), une image présente dans le presse-papiers du système passe avant
+ * l'élément copié dans le studio : c'est ce qui permet de coller une capture d'écran ou une image venue d'ailleurs.
+ * Mais le studio ne touchait pas au presse-papiers du système en copiant : une capture d'écran faite AVANT y restait,
+ * et c'est elle qui était collée à la place de la zone photo qu'on venait de copier (retour du 03/12/2026).
+ *
+ * En y déposant un texte à chaque copie, la dernière chose copiée gagne toujours : l'élément du studio si on vient
+ * de le copier, l'image si on l'a copiée après. Pour un texte, c'est son contenu (on peut le coller ailleurs).
+ * Sans accès au presse-papiers (navigateur qui le refuse), rien ne change : l'ancienne règle reste.
+ */
+function annoncerCopieAuSysteme(obj: any) {
+  const texte = typeof obj?.text === "string" && obj.text.trim() ? obj.text : "Élément copié dans le studio";
+  try {
+    void navigator.clipboard?.writeText?.(texte)?.catch(() => { /* refusé : l'ancienne règle reste */ });
+  } catch { /* presse-papiers indisponible */ }
+}
+
+
 /* ═══════════════════════════════════════════════════════════════
    Object manipulation hook — delete, duplicate, copy/paste,
    lock, z-order, align, group/ungroup.
@@ -278,6 +298,7 @@ export function useObjectActions({
     const canvas = fabricRef.current;
     if (!canvas || !selectedObj) return;
     pasteCountRef.current = 0; // reset offset on every new copy
+    annoncerCopieAuSysteme(selectedObj);
     // For multi-selection (ActiveSelection), copy each object individually
     const isMulti = selectedObj.type === "activeselection" || selectedObj.type === "activeSelection";
     if (isMulti && selectedObj._objects?.length) {
