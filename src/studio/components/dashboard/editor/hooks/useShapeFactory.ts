@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { getCheckerCanvas, makeFreedrawCursor } from "../canvas/canvasUtils";
 import { useEditorStore } from "../store/editorStore";
+import { aDesMiniatures, ajouterPhotoAuGabarit, autoriserAjout } from "@/studio/regie/photosDuCadre";
 import {
   type PenPoint,
   type PenToolState,
@@ -831,6 +832,14 @@ export function useShapeFactory({
       const fabric = await import("fabric");
       const canvas = fabricRef.current;
       if (!canvas) return;
+
+      // Régie (regie/photosDuCadre) : 4 photos au plus ; sur un gabarit à miniatures, la photo et sa miniature
+      // s'ajoutent ensemble, à leurs emplacements du gabarit
+      if (!(await autoriserAjout(canvas, 1))) return;
+      if (aDesMiniatures()) {
+        await ajouterPhotoAuGabarit(canvas);
+        return;
+      }
 
       // Count existing shoot zones for numbering
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

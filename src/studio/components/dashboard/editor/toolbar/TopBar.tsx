@@ -6,6 +6,7 @@ import { useEditorStore } from "../store/editorStore";
 import type { Format, Gabarit } from "@/studio/lib/gabarits";
 import { resolveHistoryEntry } from "../canvas/canvasHistory";
 import { CUSTOM_PROPS } from "../types";
+import { pairesAReparer, reparerPaires } from "@/studio/regie/photosDuCadre";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -78,6 +79,8 @@ function TopBarComponent(props: TopBarProps) {
   const ready = useEditorStore(s => s.ready);
   const setShowFormatPicker = useEditorStore(s => s.setShowFormatPicker);
   const [shootCount, setShootCount] = useState(0);
+  // Régie : photos sans miniature ou miniatures sans photo (gabarit « Bandelette + carte souvenir »)
+  const [pairesCassees, setPairesCassees] = useState(0);
 
   useEffect(() => {
     const canvas = fabricRef?.current;
@@ -85,11 +88,13 @@ function TopBarComponent(props: TopBarProps) {
     const update = () => {
       // Les copies (miniatures de la carte souvenir) reprennent une photo, elles n'en ajoutent pas
       setShootCount(canvas.getObjects().filter((o: any) => o._isShootZone && !o._shootCopie).length);
+      setPairesCassees(pairesAReparer(canvas));
     };
     update();
     canvas.on("object:added", update);
     canvas.on("object:removed", update);
-    return () => { canvas.off("object:added", update); canvas.off("object:removed", update); };
+    canvas.on("object:modified", update);
+    return () => { canvas.off("object:added", update); canvas.off("object:removed", update); canvas.off("object:modified", update); };
   }, [fabricRef, ready]);
 
   return (
@@ -248,6 +253,20 @@ function TopBarComponent(props: TopBarProps) {
             className="text-xs text-[#4f46e5] hover:text-[#e0014a] font-medium transition-colors"
           >
             Ajouter un shoot
+          </button>
+        )}
+        {isCadres && pairesCassees > 0 && (
+          <button
+            onClick={async () => {
+              const canvas = fabricRef?.current;
+              if (!canvas) return;
+              await reparerPaires(canvas);
+              setPairesCassees(pairesAReparer(canvas));
+            }}
+            title="Sur ce format, chaque photo de la bande a sa miniature sur la carte souvenir. Remet les miniatures manquantes et retire celles qui n'ont plus de photo."
+            className="text-xs text-amber-700 hover:text-amber-900 font-semibold transition-colors"
+          >
+            Remettre les miniatures
           </button>
         )}
         {marginWarningsCount > 0 && onReviewMargins && (

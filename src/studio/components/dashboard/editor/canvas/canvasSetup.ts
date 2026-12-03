@@ -351,6 +351,9 @@ export function suivreEtiquettesDesZones(canvas: any) {
  * miniatures de la carte souvenir) ne comptent pas : chacune suit la zone dont elle reprend la photo ;
  * celle d'une zone supprimée passe à 0 (ignorée à la génération du config.json).
  */
+/** Texte de l'étiquette d'une zone photo : « #2 », « #2 ↻ photo couchée », « #– » pour une miniature sans photo. */
+export const texteEtiquetteShoot = (s: any) => (s._shootIndex ? `#${s._shootIndex}` : "#–") + (s._rotationPhoto ? " ↻ photo couchée" : "");
+
 export function renumeroterShoots(shoots: any[]) {
   const nouveaux = new Map<number, number>();
   shoots.filter((s) => !s._shootCopie).forEach((s, i) => {
@@ -360,7 +363,7 @@ export function renumeroterShoots(shoots: any[]) {
   shoots.filter((s) => s._shootCopie).forEach((c) => {
     c._shootIndex = nouveaux.get(c._shootIndex) ?? 0;
   });
-  shoots.forEach((s) => s._shootLabel?.set({ text: (s._shootIndex ? `#${s._shootIndex}` : "#–") + (s._rotationPhoto ? " ↻ photo couchée" : "") }));
+  shoots.forEach((s) => s._shootLabel?.set({ text: texteEtiquetteShoot(s) }));
 }
 
 // ── Text zone guides ──

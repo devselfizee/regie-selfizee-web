@@ -21,6 +21,7 @@ import {
 import { useEditorStore } from "../store/editorStore";
 import { modelePermis } from "@/studio/lib/restrictionStudio";
 import { AvertissementPoses, posesDifferentes } from "@/studio/regie/AvertissementPoses";
+import { completerPaires } from "@/studio/regie/photosDuCadre";
 
 // Catalogue des modèles servi nativement par Kalifun via apiUrl()
 // (/editor-api/bibliotheques/*) — plus de backend externe.
@@ -780,6 +781,9 @@ export function PanelModeles({ currentFormat, currentGabarit, onSelect, canvasRe
           canvas.add(label);
         });
       }
+
+      // Régie : sur un gabarit à miniatures, chaque photo du modèle a sa miniature sur la carte, pas une de plus
+      completerPaires(canvas, fabric, "retirer");
 
       canvas.requestRenderAll();
 

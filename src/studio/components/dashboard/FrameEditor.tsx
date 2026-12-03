@@ -27,6 +27,8 @@ import { BgReplaceConfirm, ShootDeleteAlert, MarginCheckModal, FormatPickerModal
 import { AutoSaveReminder } from "./editor/dialogs/AutoSaveReminder";
 import { CatalogueLoadingOverlay } from "./editor/dialogs/CatalogueLoadingOverlay";
 import { CanvasArea } from "./editor/layout/CanvasArea";
+import { definirGabaritDuStudio } from "@/studio/regie/photosDuCadre";
+import { DialoguePhotos } from "@/studio/regie/dialoguePhotos";
 import { BottomBar } from "./editor/toolbar/BottomBar";
 import { ToolModeToolbars } from "./editor/toolbar/ToolModeToolbars";
 import { ContextualToolbar } from "./editor/toolbar/ContextualToolbar";
@@ -483,6 +485,9 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
   // ── Auto-switch format single ↔ multishoot based on shoot count ──
   const formatIdRef = useRef(format.id);
   formatIdRef.current = format.id;
+  // Régie : règles des zones photo d'après le gabarit courant (4 photos au plus, miniatures de la carte souvenir)
+  definirGabaritDuStudio(gabarit);
+  useEffect(() => () => definirGabaritDuStudio(null), []);
   const onFormatAutoSwitchRef = useRef(onFormatAutoSwitch);
   onFormatAutoSwitchRef.current = onFormatAutoSwitch;
 
@@ -727,6 +732,7 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
         </div>
       )}
 
+      <DialoguePhotos />
       <ShootDeleteAlert
         showShootDeleteAlert={showShootDeleteAlert}
         setShowShootDeleteAlert={setShowShootDeleteAlert}

@@ -1,0 +1,306 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Gabarit, PhotoZone } from "@/studio/lib/gabarits";
+import { renumeroterShoots, texteEtiquetteShoot } from "@/studio/components/dashboard/editor/canvas/canvasSetup";
+import { getCheckerCanvas } from "@/studio/components/dashboard/editor/canvas/canvasUtils";
+import { useEditorStore } from "@/studio/components/dashboard/editor/store/editorStore";
+import { confirmerPhotos, informerPhotos } from "./dialoguePhotos";
+
+// Règles de la Régie sur les zones photo (« shoots ») d'un cadre. Tout ce qui ajoute ou retire un shoot dans le
+// studio passe par ici : le bouton « Ajouter un shoot », dupliquer, coller, Alt+glisser, supprimer, le panneau des
+// calques, la pose d'un modèle du catalogue.
+//
+// 1. Quatre photos au plus (PHOTOS_MAX) : la borne ne prend pas plus de 4 poses.
+//
+// 2. Sur un gabarit à miniatures (« Bandelette + carte souvenir » : `copieDe` dans ses zones), une photo de la bande
+//    et sa miniature sur la carte vont ensemble. La miniature (`_shootCopie`) porte le numéro de sa photo
+//    (`_shootIndex`) : c'est leur seul lien, la borne y imprime la même photo.
+//      - ajouter une photo ajoute sa miniature, ajouter une miniature (la dupliquer) ajoute sa photo ;
+//      - supprimer l'une supprime l'autre ;
+//      - l'utilisateur en est prévenu par une confirmation.
+//    Avant le 03/12/2026 rien ne tenait ce lien : dupliquer une photo en faisait une cinquième sans miniature,
+//    supprimer puis rajouter des photos laissait des miniatures « #– » sans photo.
+//
+// Le gabarit courant est posé par l'éditeur (definirGabaritDuStudio), comme la restriction du kit
+// (lib/restrictionStudio.ts).
+
+/** Nombre de photos (poses) d'un cadre, au plus. */
+export const PHOTOS_MAX = 4;
+
+let gabaritCourant: Gabarit | null = null;
+
+export function definirGabaritDuStudio(g: Gabarit | null) {
+  gabaritCourant = g;
+}
+
+/** Emplacements du gabarit : ceux des miniatures (`copie`), ou ceux des photos. */
+const emplacements = (copie: boolean): PhotoZone[] => (gabaritCourant?.photoZones ?? []).filter((z) => !!z.copieDe === copie);
+
+/** Le gabarit courant a-t-il des miniatures (une copie de chaque photo sur la carte souvenir) ? */
+export const aDesMiniatures = () => emplacements(true).length > 0;
+
+const zones = (canvas: any): any[] => canvas.getObjects().filter((o: any) => o._isShootZone);
+const estUneZone = (o: any) => !!o?._isShootZone;
+/** Les photos du cadre : ses zones, miniatures à part. */
+export const photos = (canvas: any): any[] => zones(canvas).filter((z) => !z._shootCopie);
+const miniatures = (canvas: any): any[] => zones(canvas).filter((z) => z._shootCopie);
+
+// ── État des paires ──
+
+/** Miniatures qui ont bien leur photo (la première de chaque numéro), et les autres. */
+function trierMiniatures(canvas: any) {
+  const numeros = new Set(photos(canvas).map((p) => p._shootIndex));
+  const prises = new Set<number>();
+  const liees: any[] = [];
+  const libres: any[] = [];
+  for (const m of miniatures(canvas)) {
+    if (m._shootIndex && numeros.has(m._shootIndex) && !prises.has(m._shootIndex)) {
+      prises.add(m._shootIndex);
+      liees.push(m);
+    } else libres.push(m);
+  }
+  const sansMiniature = photos(canvas).filter((p) => !prises.has(p._shootIndex));
+  return { liees, libres, sansMiniature };
+}
+
+/** Numéro de la prochaine photo. */
+const prochainNumero = (canvas: any) => Math.max(0, ...photos(canvas).map((p) => p._shootIndex || 0)) + 1;
+
+/** Ordre de lecture de la carte : de haut en bas, puis de gauche à droite. */
+function parPosition(a: any, b: any) {
+  const pa = boite(a);
+  const pb = boite(b);
+  return Math.abs(pa.cy - pb.cy) > 4 ? pa.cy - pb.cy : pa.cx - pb.cx;
+}
+
+/** Nombre de photos sans miniature et de miniatures sans photo (0 : tout va par paire, ou gabarit sans miniatures). */
+export function pairesAReparer(canvas: any): number {
+  if (!aDesMiniatures()) return 0;
+  const { libres, sansMiniature } = trierMiniatures(canvas);
+  return libres.length + sansMiniature.length;
+}
+
+// ── Création d'une zone ──
+
+function boite(o: any) {
+  const b = o.getBoundingRect();
+  return { cx: b.left + b.width / 2, cy: b.top + b.height / 2 };
+}
+
+/** Un emplacement du gabarit (en % de la page) en coordonnées du canvas. */
+function rectangle(z: PhotoZone) {
+  const { canvasWidth, canvasHeight, BLEED_PX } = useEditorStore.getState();
+  return { left: BLEED_PX + (z.x / 100) * canvasWidth, top: BLEED_PX + (z.y / 100) * canvasHeight, width: (z.w / 100) * canvasWidth, height: (z.h / 100) * canvasHeight };
+}
+
+/**
+ * Où poser une nouvelle zone : le premier emplacement du gabarit que rien n'occupe (aucune zone du même genre n'a son
+ * centre dedans). S'ils sont tous pris, le dernier, décalé pour ne pas recouvrir exactement la zone qui s'y trouve.
+ */
+function emplacementLibre(canvas: any, copie: boolean) {
+  const prevus = emplacements(copie);
+  if (!prevus.length) return null;
+  const centres = zones(canvas).filter((z) => !!z._shootCopie === copie).map(boite);
+  const libre = prevus.find((z) => {
+    const r = rectangle(z);
+    return !centres.some((c) => c.cx >= r.left && c.cx <= r.left + r.width && c.cy >= r.top && c.cy <= r.top + r.height);
+  });
+  if (libre) return { zone: libre, ...rectangle(libre) };
+  const dernier = prevus[prevus.length - 1];
+  const r = rectangle(dernier);
+  return { zone: dernier, ...r, left: r.left + 20, top: r.top + 20 };
+}
+
+/** Pose une zone photo libre de ses mouvements (comme « Ajouter un shoot »), à un emplacement du gabarit. */
+function creerZone(canvas: any, fabric: any, copie: boolean, numero: number) {
+  const place = emplacementLibre(canvas, copie);
+  if (!place) return null;
+  const rect = new fabric.Rect({
+    left: place.left, top: place.top, width: place.width, height: place.height,
+    originX: "left", originY: "top",
+    fill: new fabric.Pattern({ source: getCheckerCanvas(), repeat: "repeat" }),
+    stroke: "", strokeWidth: 0, strokeUniform: true, rx: 0, ry: 0,
+    selectable: true, evented: true, padding: 0,
+    lockMovementX: false, lockMovementY: false, lockScalingX: false, lockScalingY: false, lockRotation: false,
+    hasControls: true, hoverCursor: "move", objectCaching: false, noScaleCache: true,
+  });
+  rect._isShootZone = true;
+  rect._shootBorderRadius = 0;
+  rect._shootLocked = false;
+  rect._shootIndex = numero;
+  if (copie) rect._shootCopie = true;
+  // Photo tournée dans sa zone (bande couchée) : comme les autres photos du gabarit
+  if (place.zone.rotation) rect._rotationPhoto = place.zone.rotation;
+  canvas.add(rect);
+  return rect;
+}
+
+function retirerZone(canvas: any, z: any) {
+  if (z._shootLabel) canvas.remove(z._shootLabel);
+  z._shootLabel = null;
+  canvas.remove(z);
+}
+
+/**
+ * Chaque zone a son étiquette (« #1 », « #2 ↻ photo couchée »…) dès qu'il y en a plusieurs, au numéro de sa zone.
+ * Ne renumérote rien : les numéros des photos sont ceux du cadre (l'ordre des poses à la borne).
+ */
+export function assurerEtiquettes(canvas: any, fabric: any) {
+  const toutes = zones(canvas);
+  const presents = new Set(canvas.getObjects());
+  if (toutes.length > 1) {
+    for (const z of toutes) {
+      if (z._shootLabel && presents.has(z._shootLabel)) continue;
+      // Sa place est tenue par suivreEtiquettesDesZones (canvasSetup) avant chaque dessin
+      const etiquette = new fabric.FabricText("#", {
+        left: (z.left || 0) + 8, top: (z.top || 0) + 6, originX: "left", originY: "top",
+        fontSize: 16, fontFamily: "sans-serif", fontWeight: "bold", fill: "#4f46e5", selectable: false, evented: false,
+      });
+      etiquette._isShootLabel = true;
+      etiquette._shootZone = z;
+      z._shootLabel = etiquette;
+      canvas.add(etiquette);
+    }
+  }
+  for (const z of toutes) z._shootLabel?.set({ text: texteEtiquetteShoot(z) });
+}
+
+// ── Paires photo / miniature ──
+
+/**
+ * Remet chaque photo avec sa miniature (gabarit à miniatures seulement). Les numéros des photos ne changent pas.
+ *  1. Des photos sans miniature ET des miniatures sans photo : le lien est cassé (cadre d'avant le 03/12/2026). Les
+ *     miniatures sont redonnées aux photos dans l'ordre de la carte : la plus haute à la photo n°1, etc.
+ *  2. Une photo encore sans miniature : sa miniature est créée, à sa place du gabarit.
+ *  3. Une miniature encore sans photo : `orphelines` dit quoi en faire. « creerPhoto » : on vient de l'ajouter
+ *     (miniature dupliquée ou collée), sa photo est créée sur la bande, dans la limite de PHOTOS_MAX.
+ *     « retirer » : sa photo n'existe plus (suppression, modèle du catalogue à moins de photos), elle part aussi.
+ */
+export function completerPaires(canvas: any, fabric: any, orphelines: "creerPhoto" | "retirer") {
+  if (!aDesMiniatures()) return;
+  // Photos sans numéro ou au même numéro (modèle du catalogue, copie) : pas de numérotation à garder, on la refait
+  const numerosPhotos = photos(canvas).map((p) => p._shootIndex);
+  if (numerosPhotos.some((n) => !n) || new Set(numerosPhotos).size !== numerosPhotos.length) renumeroterShoots(zones(canvas));
+  let { libres, sansMiniature } = trierMiniatures(canvas);
+
+  if (libres.length && sansMiniature.length) {
+    const numeros = photos(canvas).map((p) => p._shootIndex).sort((a, b) => a - b);
+    const toutes = miniatures(canvas).sort(parPosition);
+    toutes.forEach((m, i) => { m._shootIndex = numeros[i] ?? 0; });
+    ({ libres, sansMiniature } = trierMiniatures(canvas));
+  }
+  for (const photo of sansMiniature) creerZone(canvas, fabric, true, photo._shootIndex);
+  for (const miniature of libres) {
+    const numero = prochainNumero(canvas);
+    const photo = orphelines === "creerPhoto" && photos(canvas).length < PHOTOS_MAX ? creerZone(canvas, fabric, false, numero) : null;
+    if (photo) miniature._shootIndex = numero;
+    else retirerZone(canvas, miniature);
+  }
+  assurerEtiquettes(canvas, fabric);
+}
+
+/** Les zones à supprimer avec celles qu'on supprime : la miniature d'une photo, la photo d'une miniature. */
+export function avecLeurPaire(canvas: any, objets: any[]): any[] {
+  if (!aDesMiniatures()) return objets;
+  const numeros = new Set(objets.filter((o) => estUneZone(o) && o._shootIndex).map((o) => o._shootIndex));
+  if (!numeros.size) return objets;
+  return [...objets, ...zones(canvas).filter((z) => numeros.has(z._shootIndex) && !objets.includes(z))];
+}
+
+// ── Ce que les gestes du studio appellent ──
+
+/**
+ * Combien de photos un ajout (copie, collage) apporte : les photos copiées, ou les miniatures si elles sont plus
+ * nombreuses (chacune amène sa photo ; une photo copiée avec sa miniature ne fait qu'une paire).
+ */
+export function photosAjouteesPar(objets: any[]): number {
+  const z = objets.filter(estUneZone);
+  if (!aDesMiniatures()) return z.length;
+  return Math.max(z.filter((o) => !o._shootCopie).length, z.filter((o) => o._shootCopie).length);
+}
+
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+
+/**
+ * À appeler AVANT d'ajouter `n` photos. Refuse au-delà de PHOTOS_MAX (avec un message), et sur un gabarit à
+ * miniatures demande confirmation en expliquant que la photo et sa miniature vont ensemble. `false` : ne rien faire.
+ */
+export async function autoriserAjout(canvas: any, n: number): Promise<boolean> {
+  if (n <= 0) return true;
+  const actuelles = photos(canvas).length;
+  if (actuelles + n > PHOTOS_MAX) {
+    await informerPhotos({
+      titre: `${PHOTOS_MAX} photos au maximum`,
+      texte:
+        actuelles >= PHOTOS_MAX
+          ? `Ce cadre a déjà ${pluriel(actuelles, "photo")}. La borne n'en prend pas plus de ${PHOTOS_MAX} : supprimez-en une avant d'en ajouter une autre.`
+          : `Ce cadre a ${pluriel(actuelles, "photo")} et vous en ajoutez ${n}. La borne n'en prend pas plus de ${PHOTOS_MAX}.`,
+    });
+    return false;
+  }
+  if (!aDesMiniatures()) return true;
+  return confirmerPhotos({
+    titre: n > 1 ? `Ajouter ${n} photos et leurs miniatures ?` : "Ajouter une photo et sa miniature ?",
+    texte:
+      "Sur ce format, chaque photo de la bande a sa miniature sur la carte souvenir, et inversement. " +
+      (n > 1 ? "Les photos et leurs miniatures seront ajoutées ensemble." : "La photo et sa miniature seront ajoutées ensemble.") +
+      " Vous pourrez ensuite les déplacer et les redimensionner.",
+    bouton: "Ajouter",
+  });
+}
+
+/**
+ * À appeler APRÈS avoir ajouté des zones photo par copie (dupliquer, coller, Alt+glisser) : les copies portent le
+ * numéro de leur modèle, on renumérote donc (les photos dans l'ordre du canvas, les miniatures suivent), puis les
+ * paires sont complétées (gabarit à miniatures) et les étiquettes remises.
+ */
+export async function apresAjoutDePhotos(canvas: any) {
+  const fabric = await import("fabric");
+  renumeroterShoots(zones(canvas));
+  if (aDesMiniatures()) completerPaires(canvas, fabric, "creerPhoto");
+  else assurerEtiquettes(canvas, fabric);
+  canvas.requestRenderAll();
+}
+
+/**
+ * « Ajouter un shoot » sur un gabarit à miniatures : la photo va au premier emplacement libre de la bande, sa
+ * miniature à celui de la carte (et non au milieu de la page, à cheval sur la découpe).
+ */
+export async function ajouterPhotoAuGabarit(canvas: any) {
+  const fabric = await import("fabric");
+  const photo = creerZone(canvas, fabric, false, prochainNumero(canvas));
+  completerPaires(canvas, fabric, "retirer");
+  if (photo) canvas.setActiveObject(photo);
+  canvas.requestRenderAll();
+}
+
+/**
+ * À appeler AVANT de supprimer `objets`. Sur un gabarit à miniatures, s'il y a des zones photo dedans, demande
+ * confirmation et rend la liste complétée de leurs paires ; `null` si l'utilisateur renonce. Ailleurs, rend `objets`.
+ */
+export async function autoriserSuppression(canvas: any, objets: any[]): Promise<any[] | null> {
+  const tous = avecLeurPaire(canvas, objets);
+  const ajoutees = tous.length - objets.length;
+  if (!aDesMiniatures() || !tous.some((o) => estUneZone(o) && o._shootIndex)) return objets;
+  const n = new Set(tous.filter((o) => estUneZone(o) && o._shootIndex).map((o) => o._shootIndex)).size;
+  const ok = await confirmerPhotos({
+    titre: n > 1 ? `Supprimer ${n} photos et leurs miniatures ?` : "Supprimer la photo et sa miniature ?",
+    texte:
+      "Sur ce format, une photo de la bande et sa miniature sur la carte souvenir vont ensemble : " +
+      (ajoutees > 0 ? "supprimer l'une supprime l'autre." : "elles seront supprimées ensemble.") +
+      " Les autres photos seront renumérotées.",
+    bouton: "Supprimer",
+    danger: true,
+  });
+  return ok ? tous : null;
+}
+
+/** Remet les miniatures manquantes et retire celles qui n'ont plus de photo (lien « Remettre les miniatures »). */
+export async function reparerPaires(canvas: any) {
+  const fabric = await import("fabric");
+  completerPaires(canvas, fabric, "retirer");
+  canvas.discardActiveObject();
+  canvas.requestRenderAll();
+  // Une entrée dans l'historique, même si la réparation n'a fait que redonner leurs numéros aux miniatures
+  const premiere = photos(canvas)[0];
+  if (premiere) canvas.fire("object:modified", { target: premiere, _historyLabel: "Miniatures remises" });
+}

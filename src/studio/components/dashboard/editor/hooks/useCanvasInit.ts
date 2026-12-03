@@ -20,6 +20,7 @@ import {
   setupAlignmentSnapping,
 } from "../canvas/canvasSnapping";
 import { stabilizeBlobSrc } from "../canvas/canvasUtils";
+import { apresAjoutDePhotos, autoriserAjout, photosAjouteesPar } from "@/studio/regie/photosDuCadre";
 import { observeResize } from "@/studio/lib/observeResize";
 
 const RULER_SIZE = 24;
@@ -441,7 +442,10 @@ export function useCanvasInit(params: any) {
           const movedX = (t.left || 0) - altDragStartLeft;
           const movedY = (t.top  || 0) - altDragStartTop;
           // Only if moved significantly (real drag, not click)
-          if (movedX * movedX + movedY * movedY > 36) {
+          // Régie (regie/photosDuCadre) : 4 photos au plus ; sur un gabarit à miniatures, photo et miniature vont
+          // ensemble. Refusé : l'objet est simplement déplacé, sans copie laissée derrière.
+          const nouvellesPhotos = photosAjouteesPar(t._objects ?? [t]);
+          if (movedX * movedX + movedY * movedY > 36 && (await autoriserAjout(canvas, nouvellesPhotos))) {
             stabilizeBlobSrc(t);
             const cloned = await t.clone();
             cloned.set({ left: altDragStartLeft, top: altDragStartTop });
@@ -455,6 +459,7 @@ export function useCanvasInit(params: any) {
             // object:modified, producing a single history entry for the
             // alt-drag clone operation.
             canvas.add(cloned);
+            if (nouvellesPhotos) await apresAjoutDePhotos(canvas);
             canvas.setActiveObject(t);
             canvas.requestRenderAll();
             // Explicit history save with a clear label so the alt-drag
