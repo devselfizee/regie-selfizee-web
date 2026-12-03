@@ -10,70 +10,11 @@ import { useDroits } from "@/lib/perms";
 import { chargerPlateforme, PLATEFORME_URL, useTicketsPlateforme, type Plateforme, type Racine18 } from "@/lib/plateforme";
 import { Navigation } from "./Navigation";
 import { EnTeteClient } from "./EnTeteClient";
-import { estPageAnalyses, OngletsAnalyses, PERM_ANALYSES, PERM_SUPER_ADMIN, useVoitMenu } from "./Analyses";
+import { estPageAnalyses, OngletsAnalyses, useVoitMenu } from "./Analyses";
+import { MenuClient } from "./MenuClient";
+import { SECTIONS_MENU as SECTIONS } from "./sectionsMenu";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- composants React 18 chargés à l'exécution */
-
-// Menu de la barre latérale (icônes Lucide), filtré selon les droits Konitys (une clé pages.<x>.view par entrée)
-const SECTIONS: { libelle: string; liens: { href: string; libelle: string; icone: string; perm: string }[] }[] = [
-  {
-    libelle: "Pilotage",
-    liens: [
-      { href: "/", libelle: "Tableau de bord", icone: "LayoutDashboard", perm: "pages.tableau_de_bord.view" },
-      { href: "/monitoring", libelle: "Live monitoring", icone: "Activity", perm: "pages.monitoring.view" },
-      // Dernières photos de tous les lieux (retour du 13/11)
-      { href: "/photos", libelle: "Photos", icone: "Images", perm: "medias.view" },
-      { href: "/papier", libelle: "État papier", icone: "Printer", perm: "pages.papier.view" },
-      { href: "/alertes", libelle: "Alertes", icone: "Bell", perm: "pages.alertes.view" },
-      // Chronologie de tout : téléchargements, publications, actions, alertes, bornes (retour du 14/11)
-      { href: "/historique", libelle: "Timeline", icone: "History", perm: "bornes.view" },
-      // Mentions : dans la cloche de la plateforme (notifications), plus de page dédiée
-    ],
-  },
-  {
-    libelle: "Parc",
-    liens: [
-      { href: "/lieux", libelle: "Lieux", icone: "MapPin", perm: "pages.lieux.view" },
-      { href: "/bornes", libelle: "Bornes", icone: "Monitor", perm: "pages.bornes.view" },
-      // Journal des événements chargés par les bornes, auto ou manuel (retour du 13/11)
-      { href: "/telechargements", libelle: "Téléchargements", icone: "Download", perm: "bornes.view" },
-      // Comportements, par heure, segments, géographique : une page à onglets (retour de Sébastien du 12/11)
-      { href: "/analyses", libelle: "Analyses", icone: "ChartColumn", perm: PERM_ANALYSES },
-      // Journal des bornes et erreurs d'import : techniques, rangés dans « Suivi technique » de la page Bornes
-    ],
-  },
-  {
-    libelle: "Transactions",
-    liens: [
-      { href: "/paiements", libelle: "Paiements", icone: "Receipt", perm: "pages.paiements.view" },
-      { href: "/reversements", libelle: "Commissions", icone: "Banknote", perm: "pages.commissions.view" },
-      { href: "/codes", libelle: "Codes de remise", icone: "Ticket", perm: "pages.codes_remise.view" },
-      { href: "/rentabilite", libelle: "Rentabilité", icone: "TrendingUp", perm: "pages.rentabilite.view" },
-      { href: "/rapprochement", libelle: "Rapprochement", icone: "Scale", perm: "pages.rapprochement.view" },
-    ],
-  },
-  {
-    libelle: "Commercial",
-    liens: [
-      { href: "/prospects", libelle: "Prospects", icone: "Target", perm: "pages.prospects.view" },
-      // Apporteurs d'affaires (demande du 17/11) : leur gestion, et le point mensuel de chacun
-      { href: "/apporteurs", libelle: "Apporteurs", icone: "Handshake", perm: "pages.apporteurs.view" },
-      { href: "/mes-apports", libelle: "Mes apports", icone: "HandCoins", perm: "pages.mes_apports.view" },
-    ],
-  },
-  {
-    libelle: "Administration",
-    liens: [
-      { href: "/utilisateurs", libelle: "Utilisateurs", icone: "Users", perm: "pages.utilisateurs.view" },
-      // Entreprises clientes et leurs comptes (option 2 du 20/11/2026) ; « Mon entreprise » pour le client admin
-      { href: "/entreprises", libelle: "Entreprises clientes", icone: "Building2", perm: "pages.entreprises.view" },
-      { href: "/mon-entreprise", libelle: "Mon entreprise", icone: "Building2", perm: "pages.mon_entreprise.view" },
-      { href: "/parametres", libelle: "Paramètres", icone: "Settings", perm: "pages.parametres.view" },
-      // Tous les événements de borne, tous lieux confondus : super admins seulement (13/11)
-      { href: "/evenements", libelle: "Événements", icone: "CalendarDays", perm: PERM_SUPER_ADMIN },
-    ],
-  },
-];
 
 /** Rend un composant React 18 dans un conteneur à part (îlot), à l'abri du React 19 de l'application. */
 function Ilot({ p, composant, proprietes, onErreur }: { p: Plateforme; composant: unknown; proprietes: Record<string, unknown>; onErreur: () => void }) {
@@ -218,13 +159,19 @@ export function Coquille({ children }: { children: ReactNode }) {
       return suivant;
     });
 
-  // Compte client : un en-tête de la Régie (pas celui de la plateforme), puis le menu local et la page
+  // Compte client : un en-tête de la Régie (pas celui de la plateforme), la même barre latérale que les salariés
+  // (reproduite localement) et la page ; sur téléphone, la barre horizontale
   if (client) {
     return (
       <div className="flex min-h-screen flex-col">
         <EnTeteClient />
-        <div className="min-h-0 flex-1 md:flex">
+        <div className="md:hidden print:hidden">
           <Navigation sousEntete sansCompte />
+        </div>
+        <div className="flex min-h-0 flex-1">
+          <div className="hidden shrink-0 md:block print:hidden">
+            <MenuClient />
+          </div>
           <main className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-8 print:p-0">
             {estPageAnalyses(chemin) && <OngletsAnalyses />}
             {children}
