@@ -47,6 +47,8 @@ interface Candidat {
   email: string;
   nom: string;
   prenom: string;
+  /** Client d'une entreprise qui est aussi apporteur : le nom de son entreprise */
+  entreprise?: string | null;
 }
 
 const nomDe = (u: { nom: string; prenom: string; email: string }) => [u.prenom, u.nom].filter(Boolean).join(" ") || u.email;
@@ -251,7 +253,10 @@ function FormInvitation({ onFini }: { onFini: () => void }) {
         <span className="etiquette">E-mail *</span>
         <input className="champ" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
       </label>
-      <p className="text-xs text-ink-2">Il reçoit un e-mail pour choisir son mot de passe (lien valable 7 jours). Il ne verra que « Mes apports ».</p>
+      <p className="text-xs text-ink-2">
+        Il reçoit un e-mail pour choisir son mot de passe (lien valable 7 jours). Il ne verra que « Mes apports ». Un client qui a déjà un compte n&apos;a
+        pas besoin d&apos;invitation : choisissez-le directement dans « Rattacher un apporteur à un lieu ».
+      </p>
       {inviter.error && <Erreur erreur={inviter.error} />}
       <button className="bouton" disabled={!valide || inviter.isPending}>{inviter.isPending ? "…" : "Inviter"}</button>
     </form>
@@ -315,7 +320,7 @@ function FormRegle({ regle, userId, onFini }: { regle?: Regle; userId?: number; 
           <div>
             <span className="etiquette">Apporteur *</span>
             <ChoixRecherche
-              options={(candidats ?? []).map((c) => ({ id: String(c.id), libelle: `${nomDe(c)} — ${c.email}` }))}
+              options={(candidats ?? []).map((c) => ({ id: String(c.id), libelle: `${nomDe(c)} — ${c.email}${c.entreprise ? ` (client ${c.entreprise})` : ""}` }))}
               valeur={f.userId}
               onChange={(userId) => setF({ ...f, userId })}
               vide="Choisir une personne…"
