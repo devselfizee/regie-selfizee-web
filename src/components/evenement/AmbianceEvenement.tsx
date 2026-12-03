@@ -18,7 +18,8 @@ type Lieu = ReglagesEvenement["lieu"];
 type Forme = IllustrationEvenement["forme"];
 type PhotoVignette = { id: number; forme: Forme; vignette: string };
 
-const THEMES: Record<ReglagesEvenement["theme"], string> = { nightlife: "Nightlife" };
+// « cabine » : demande de l'équipe borne du 03/12/2026 ; ses réglages sont fixés par l'API pour l'instant
+export const THEMES: Record<ReglagesEvenement["theme"], string> = { nightlife: "Nightlife", cabine: "Cabine" };
 const FORMES: Record<Forme, string> = { carre: "carré", portrait: "portrait", paysage: "paysage" };
 const DEGRADES: Record<"festif" | "chic", string[]> = {
   festif: ["from-pink-500 to-orange-400", "from-pink-400 to-orange-300", "from-pink-300 to-orange-200"],
@@ -113,7 +114,9 @@ export function AmbianceEvenement({ r, setR, apiEvenement, lieuId, enseigne, enr
     client: "Photos du client",
     photos: "Photos dédiées à l'accueil",
   };
-  const avecAccueil = lieu.illustrations !== "camera" && lieu.illustrations !== "aucune";
+  // Mode cabine : la borne prend toujours la série chic, les choix de photos sont gardés pour un retour en nightlife
+  const cabine = r.theme === "cabine";
+  const avecAccueil = !cabine && lieu.illustrations !== "camera" && lieu.illustrations !== "aucune";
 
   return (
     <div>
@@ -128,6 +131,11 @@ export function AmbianceEvenement({ r, setR, apiEvenement, lieuId, enseigne, enr
                 <Pastille key={v} actif={r.theme === v} onClick={() => setR((x) => ({ ...x, theme: v as ReglagesEvenement["theme"] }))}>{t}</Pastille>
               ))}
               <span className="text-xs text-ink-muted">D&apos;autres thèmes (Halloween, personnalisés) viendront quand la borne saura les afficher.</span>
+              {cabine && (
+                <p className="w-full text-xs text-ink-muted">
+                  Cabine : réglages fixes pour l&apos;instant (titre « CABINE PHOTO », touches 1 à 4 masquées, écran en miroir, série chic).
+                </p>
+              )}
             </div>
           )
         }
@@ -143,17 +151,27 @@ export function AmbianceEvenement({ r, setR, apiEvenement, lieuId, enseigne, enr
       <Ligne
         libelle="Photos d'illustration"
         valeur={
-          <span className="flex flex-wrap items-center gap-3">
-            <Vignettes illustrations={lieu.illustrations} sources={ill.vignettes} />
-            <span>
-              {ill.libelle}
-              {ill.nb !== null && <span className="font-normal text-ink-muted"> · {ill.nb} photo{ill.nb > 1 ? "s" : ""}</span>}
+          cabine ? (
+            <span className="flex flex-wrap items-center gap-3">
+              <Vignettes illustrations="chic" sources={[]} />
+              <span>
+                Série du logiciel · Chic
+                <span className="font-normal text-ink-muted"> · fixée par le mode cabine</span>
+              </span>
             </span>
-          </span>
+          ) : (
+            <span className="flex flex-wrap items-center gap-3">
+              <Vignettes illustrations={lieu.illustrations} sources={ill.vignettes} />
+              <span>
+                {ill.libelle}
+                {ill.nb !== null && <span className="font-normal text-ink-muted"> · {ill.nb} photo{ill.nb > 1 ? "s" : ""}</span>}
+              </span>
+            </span>
+          )
         }
-        action={<BoutonChanger ouvert={ouvert === "photos"} onClick={() => basculer("photos")} />}
+        action={!cabine && <BoutonChanger ouvert={ouvert === "photos"} onClick={() => basculer("photos")} />}
         detail={
-          ouvert === "photos" && (
+          !cabine && ouvert === "photos" && (
             <div className="space-y-3">
               <div role="radiogroup" aria-label="Source des photos d'illustration" className="flex flex-wrap gap-2">
                 {SOURCES.map((s) => (

@@ -939,8 +939,11 @@ export interface CompositionEvenement {
 export const MAX_COMPOSITIONS = 9;
 
 export interface ReglagesEvenement {
-  /** Thème de l'interface de la borne (uiKit) ; d'autres viendront quand la borne saura les afficher */
-  theme: "nightlife";
+  /**
+   * Thème de l'interface de la borne (uiKit) ; d'autres viendront quand la borne saura les afficher. En « cabine »,
+   * l'API fixe les réglages de la cabine et la série chic (demande de l'équipe borne du 03/12/2026).
+   */
+  theme: "nightlife" | "cabine";
   lieu: {
     nom: string;
     ville: string | null;
