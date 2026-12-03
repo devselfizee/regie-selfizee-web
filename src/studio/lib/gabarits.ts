@@ -41,6 +41,11 @@ export interface Gabarit {
   zonesBorne?: ZoneBorne[];
 }
 
+export interface Decoupe {
+  axe: "x" | "y";
+  pos: number;
+}
+
 export interface Format {
   id: string;
   name: string;
@@ -56,6 +61,11 @@ export interface Format {
   formatBoothId?: number | null;
   /** Régie : où poser un modèle du catalogue (en % de la page) quand il ne couvre qu'une partie du format */
   zoneModeles?: { x: number; y: number; w: number; h: number };
+  /**
+   * Régie : traits de découpe du tirage, en % de la page (axe « x » : trait vertical à `pos` % de la largeur).
+   * Un repère du studio seulement, dessiné par-dessus la page (CanvasArea) : il n'est ni enregistré ni imprimé.
+   */
+  decoupes?: Decoupe[];
   gabarits: Gabarit[];
 }
 
@@ -168,6 +178,8 @@ export const FORMATS: Format[] = [
     heightPx: 1844,
     orientation: "portrait",
     zoneModeles: { x: 0, y: 0, w: 50, h: 100 },
+    // La borne coupe la page au milieu : la bande d'un côté, la carte souvenir de l'autre
+    decoupes: [{ axe: "x", pos: 50 }],
     gabarits: [
       {
         id: "bc-4",

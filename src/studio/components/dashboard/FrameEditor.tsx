@@ -684,6 +684,7 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
           typeSlug={effectiveTypeSlug}
           formatWidth={format.widthPx}
           formatHeight={format.heightPx}
+          decoupes={format.decoupes}
         />
         </ToolErrorBoundary>
         {preview.previewMode && (

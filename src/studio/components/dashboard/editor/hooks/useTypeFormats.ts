@@ -37,6 +37,7 @@ export function useTypeFormats(typeSlug?: string) {
           orientation: f.orientation === "portrait" ? "portrait" : "landscape",
           formatBoothId: f.formatBoothId ?? null,
           zoneModeles: f.zoneModeles,
+          decoupes: Array.isArray(f.decoupes) ? f.decoupes : undefined,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           gabarits: (f.gabarits || []).map((g: any) => ({
             id: g.id,
