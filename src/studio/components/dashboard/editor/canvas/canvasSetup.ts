@@ -217,6 +217,8 @@ export async function createCanvas(
     }
   }
 
+  suivreEtiquettesDesZones(canvas);
+
   return { canvas, fabric };
 }
 
@@ -296,6 +298,50 @@ export function createShootZones(
     }
   });
   creerZonesBorneDuGabarit(canvas, fabric, gabarit.zonesBorne, canvasWidth, canvasHeight, BLEED_PX);
+}
+
+// ── Étiquettes des zones photo ──
+
+/** Décalage de l'étiquette (« #1 », « #2 ↻ photo couchée ») depuis le coin haut gauche de sa zone. */
+const DECALAGE_ETIQUETTE = { x: 8, y: 6 };
+
+/**
+ * Coin haut gauche d'un objet sur la page, tel qu'on le voit : sa place dans une sélection multiple ou un groupe,
+ * son origine, son échelle et sa rotation comprises (boîte englobante de ses quatre coins).
+ * `left` / `top` ne suffisent pas : dans une sélection multiple, ils sont comptés depuis le centre de la sélection.
+ */
+export function coinHautGauche(obj: any): { left: number; top: number } {
+  const [a, b, c, d, e, f] = obj.calcTransformMatrix();
+  const w = (obj.width || 0) / 2;
+  const h = (obj.height || 0) / 2;
+  const coins = [[-w, -h], [w, -h], [w, h], [-w, h]];
+  return {
+    left: Math.min(...coins.map(([x, y]) => a * x + c * y + e)),
+    top: Math.min(...coins.map(([x, y]) => b * x + d * y + f)),
+  };
+}
+
+/**
+ * Chaque étiquette de zone photo reste posée sur sa zone, quoi qu'il arrive à celle-ci : déplacée seule ou à plusieurs
+ * (sélection multiple), aux flèches du clavier, alignée, redimensionnée, annulée…
+ *
+ * Avant, l'étiquette était replacée à la main dans quelques gestes (glisser ou redimensionner UNE zone) : déplacer
+ * plusieurs zones ensemble laissait leurs étiquettes sur place (retour du 03/12/2026). Elle est maintenant recalée
+ * juste avant chaque dessin du canvas, d'après la position réelle de sa zone : aucun geste ne peut l'oublier.
+ */
+export function suivreEtiquettesDesZones(canvas: any) {
+  canvas.on("before:render", () => {
+    for (const etiquette of canvas.getObjects()) {
+      const zone = etiquette._isShootLabel ? etiquette._shootZone : null;
+      if (!zone) continue;
+      const coin = coinHautGauche(zone);
+      const left = coin.left + DECALAGE_ETIQUETTE.x;
+      const top = coin.top + DECALAGE_ETIQUETTE.y;
+      if (Math.abs((etiquette.left || 0) - left) < 0.01 && Math.abs((etiquette.top || 0) - top) < 0.01) continue;
+      etiquette.set({ left, top });
+      etiquette.setCoords();
+    }
+  });
 }
 
 // ── Numérotation des zones photo ──
