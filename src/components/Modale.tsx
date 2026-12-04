@@ -9,6 +9,7 @@ export function Modale({
   onFermer,
   large = false,
   tresLarge = false,
+  classeLargeur,
   children,
 }: {
   titre: string;
@@ -17,6 +18,8 @@ export function Modale({
   large?: boolean;
   /** Pour un tableau (paiements d'un jour) */
   tresLarge?: boolean;
+  /** Largeur sur mesure (classes Tailwind), à la place de large / tresLarge */
+  classeLargeur?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -50,7 +53,7 @@ export function Modale({
         if (appuiFond.current && surFond(e)) onFermer();
         appuiFond.current = false;
       }}
-      className={`m-auto ${tresLarge ? "w-[min(72rem,calc(100vw-2rem))]" : large ? "w-[min(46rem,calc(100vw-2rem))]" : "w-[min(32rem,calc(100vw-2rem))]"} max-h-[calc(100vh-2rem)] overflow-y-auto rounded-lg border border-line bg-surface p-0 text-ink backdrop:bg-black/40`}
+      className={`m-auto ${classeLargeur ?? (tresLarge ? "w-[min(72rem,calc(100vw-2rem))]" : large ? "w-[min(46rem,calc(100vw-2rem))]" : "w-[min(32rem,calc(100vw-2rem))]")} max-h-[calc(100vh-2rem)] overflow-y-auto rounded-lg border border-line bg-surface p-0 text-ink backdrop:bg-black/40`}
     >
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <h2 className="text-sm font-semibold">{titre}</h2>

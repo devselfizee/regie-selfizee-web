@@ -7,7 +7,7 @@ import { api, fichierProtege, libelleTypeMedia, qs, telecharger, type MediaDetai
 import { Badge, Chargement, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { usePerm } from "@/lib/perms";
-import { dateHeure, euros, libelleMoyen, nombre } from "@/lib/format";
+import { dateHeure, euros, GRATUITES, libelleMoyen, nombre } from "@/lib/format";
 
 // Galerie des médias reçus de PikCloud pour un lieu (onglet Galerie de la fiche lieu) : les photos et vidéos
 // des séances, par événement. Les vignettes arrivent avec la liste ; le fichier en taille réelle est lu avec
@@ -36,7 +36,20 @@ function suppression(m: Pick<MediaResume, "purgeMotif" | "purgeLe">): { court: s
   return { court: "Fichier supprimé", long: "Fichier supprimé : durée de conservation dépassée, ou demande de l'invité (RGPD). Il est effacé définitivement." };
 }
 
-const octets = (n: number | null) => (n === null ? "—" : n < 1024 * 1024 ? `${Math.round(n / 1024)} Ko` : `${(n / 1024 / 1024).toFixed(1)} Mo`);
+const STATUTS_VENTE: Record<string, string> = {
+  ACCEPTEE: "acceptée",
+  REFUSEE: "refusée",
+  ANNULEE: "annulée",
+  REMBOURSEE: "remboursée",
+  EXPIREE: "sans réponse du terminal",
+  OFFERTE: "offerte",
+};
+
+/**
+ * Photo validée sans paiement (mode gratuit, code staff, sans tirage…) : pas une vente. Retour du 04/12 : « 0,00 € ·
+ * acceptée » laissait croire à un achat. Même règle que « Sans action » de la liste des ventes (routes/ventes.ts).
+ */
+const sansAchat = (v: NonNullable<MediaDetail["vente"]>) => v.statut === "ACCEPTEE" && (v.moyenPaiement === "AUCUN" || v.montantTtcCents === 0);
 
 const libelleEvenement = (e: { code: string; nom: string | null; habituel: boolean }) => (e.habituel ? `Événement habituel · ${e.code}` : `${e.nom ?? "Événement"} · ${e.code}`);
 
@@ -363,30 +376,36 @@ function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: s
   const titre = m ? `${libelleTypeMedia(m.type)} · ${m.datePhoto ? dateHeure(m.datePhoto) : m.filename}` : "Média";
 
   return (
-    <Modale titre={titre} ouverte onFermer={onFermer} large>
+    // Fenêtre très large et photo à hauteur d'écran (retour du 04/12 : la photo était trop petite) ; à partir d'une
+    // tablette, 4rem de marge de chaque côté pour les flèches posées à l'extérieur de la fenêtre
+    <Modale titre={titre} ouverte onFermer={onFermer} classeLargeur="w-[calc(100vw-2rem)] sm:w-[min(72rem,calc(100vw-8rem))]">
       <div className="p-4">
-        {detail.error ? (
-          <Erreur erreur={detail.error} />
-        ) : !m ? (
-          <Chargement />
-        ) : (
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
-            <div className="flex min-h-64 items-center justify-center rounded-md bg-surface-2">
-              {m.statut !== "TELECHARGE" ? (
-                <p className="max-w-sm p-6 text-center text-sm text-ink-muted">
-                  {m.statut === "PURGE" ? suppression(m).long : `${STATUTS[m.statut]}${m.derniereErreur ? ` : ${m.derniereErreur}` : ""}`}
-                </p>
-              ) : erreurFichier ? (
-                <Erreur erreur={erreurFichier} />
-              ) : !url ? (
-                <Chargement texte="Chargement du fichier…" />
-              ) : m.video ? (
-                <video src={url} controls className="max-h-[60vh] w-full rounded-md" />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={url} alt="" className="max-h-[60vh] w-full rounded-md object-contain" />
-              )}
-            </div>
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
+          {/* Flèches à gauche et à droite de la fenêtre (retours du 04/12 : ni en bas, ni sur la photo), présentes aussi
+              pendant le chargement du média suivant pour enchaîner les clics */}
+          {precedent && <Fleche sens="precedent" onClick={precedent} />}
+          {suivant && <Fleche sens="suivant" onClick={suivant} />}
+          <div className="flex min-h-64 items-center justify-center rounded-md bg-surface-2">
+            {detail.error ? (
+              <Erreur erreur={detail.error} />
+            ) : !m ? (
+              <Chargement />
+            ) : m.statut !== "TELECHARGE" ? (
+              <p className="max-w-sm p-6 text-center text-sm text-ink-muted">
+                {m.statut === "PURGE" ? suppression(m).long : `${STATUTS[m.statut]}${m.derniereErreur ? ` : ${m.derniereErreur}` : ""}`}
+              </p>
+            ) : erreurFichier ? (
+              <Erreur erreur={erreurFichier} />
+            ) : !url ? (
+              <Chargement texte="Chargement du fichier…" />
+            ) : m.video ? (
+              <video src={url} controls className="max-h-[calc(100vh-12rem)] w-full rounded-md" />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={url} alt="" className="max-h-[calc(100vh-12rem)] w-full rounded-md object-contain" />
+            )}
+          </div>
+          {m && (
             <dl className="space-y-2 text-sm">
               <Ligne l="Lieu">
                 {m.lieu ? (
@@ -401,12 +420,7 @@ function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: s
               <Ligne l="Événement">{m.evenement ? libelleEvenement(m.evenement) : <span className="text-warn-ink">Inconnu ({m.codeEvent})</span>}</Ligne>
               <Ligne l="Borne">{m.borne}</Ligne>
               <Ligne l="Prise de vue">{dateHeure(m.datePhoto)}</Ligne>
-
-
-              <Ligne l="Fichier">
-                {m.nomFichier ?? (m.extension ? `${m.filename}.${m.extension}` : m.filename)}
-                {m.taille !== null && <span className="text-xs text-ink-muted"> · {octets(m.taille)}</span>}
-              </Ligne>
+              {/* Pas de nom de fichier (retour du 04/12 : il ne servait à rien ici) */}
               {m.test && (
                 <Ligne l="Séance">
                   <Badge ton="warn">Séance de test</Badge>
@@ -415,7 +429,13 @@ function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: s
               <Ligne l="Vente">
                 {m.vente ? (
                   <>
-                    {euros(m.vente.montantTtcCents)} · {libelleMoyen(m.vente.moyenPaiement, m.vente.statut)} · {m.vente.statut.toLowerCase()}
+                    {sansAchat(m.vente) ? (
+                      <span title="Photo validée sans paiement : ce n'est pas une vente">
+                        Sans achat{m.vente.gratuite ? ` · ${GRATUITES[m.vente.gratuite] ?? m.vente.gratuite.toLowerCase()}` : ""}
+                      </span>
+                    ) : (
+                      `${euros(m.vente.montantTtcCents)} · ${libelleMoyen(m.vente.moyenPaiement, m.vente.statut)} · ${STATUTS_VENTE[m.vente.statut] ?? m.vente.statut.toLowerCase()}`
+                    )}
                     <span className="block text-xs text-ink-muted">
                       {dateHeure(m.vente.horodatage)}
                       {m.vente.approximatif && <span title="Sans identifiant de séance : le paiement de cette borne juste après la prise de vue"> · rapprochée par l&apos;heure</span>}
@@ -458,19 +478,13 @@ function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: s
                 </Ligne>
               )}
             </dl>
-          </div>
-        )}
+          )}
+        </div>
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-          {(precedent || suivant) && (
-            <span className="mr-auto flex items-center gap-2 text-sm text-ink-2">
-              <button type="button" className="bouton-second px-3" disabled={!precedent} onClick={precedent} aria-label="Média précédent" title="Média précédent (←)">
-                ←
-              </button>
-              <button type="button" className="bouton-second px-3" disabled={!suivant} onClick={suivant} aria-label="Média suivant" title="Média suivant (→)">
-                →
-              </button>
-              {position && <span className="tabular">{position}</span>}
-              <span className="hidden text-xs text-ink-muted sm:inline">Flèches du clavier pour passer d&apos;un média à l&apos;autre</span>
+          {position && (
+            <span className="mr-auto text-sm text-ink-2">
+              <span className="tabular">{position}</span>
+              <span className="hidden text-xs text-ink-muted sm:inline"> · aussi avec les flèches ← → du clavier</span>
             </span>
           )}
           {/* Un fichier supprimé ne se retélécharge pas */}
@@ -490,6 +504,35 @@ function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: s
         </div>
       </div>
     </Modale>
+  );
+}
+
+/**
+ * Flèche ronde à l'extérieur de la fenêtre, sur le fond, à mi-hauteur. En position fixe, elle n'est pas coupée par le
+ * défilement de la fenêtre ; un clic dessus ne ferme pas la fenêtre (la cible n'est pas le <dialog>). Elle se cale à
+ * 0,5rem du bord de la fenêtre, dont la largeur est celle donnée à la Modale ; sur téléphone, faute de place, elle
+ * déborde sur le bord de la fenêtre.
+ */
+function Fleche({ sens, onClick }: { sens: "precedent" | "suivant"; onClick: () => void }) {
+  const libelle = sens === "precedent" ? "Média précédent (←)" : "Média suivant (→)";
+  // 3rem de flèche + 0,5rem d'écart avec la fenêtre, dans les 4rem de marge laissés par la Modale
+  const place =
+    sens === "precedent"
+      ? "left-1 sm:left-[max(0.25rem,calc((100%_-_min(72rem,100vw_-_8rem))_/_2_-_3.5rem))]"
+      : "right-1 sm:right-[max(0.25rem,calc((100%_-_min(72rem,100vw_-_8rem))_/_2_-_3.5rem))]";
+  // Couleur de l'application, chevron épais, réaction au survol et au clic (retour du 04/12 : « trop triste »)
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={libelle}
+      title={libelle}
+      className={`fixed top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-accent text-accent-ink shadow-xl ring-4 ring-white/25 transition hover:scale-110 hover:brightness-110 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${place}`}
+    >
+      <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+        <path d={sens === "precedent" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+      </svg>
+    </button>
   );
 }
 

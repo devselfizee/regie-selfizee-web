@@ -1255,7 +1255,18 @@ export interface MediaDetail extends MediaResume {
   /** JSON de la séance : ABSENT (PikCloud n'a envoyé que la photo), A_TELECHARGER, TELECHARGE ou ERREUR */
   dataStatut?: "ABSENT" | "A_TELECHARGER" | "TELECHARGE" | "ERREUR";
   /** Par photo_uuid, ou à défaut le paiement de la même borne juste après la prise de vue (approximatif) */
-  vente: { id: string; horodatage: string; statut: string; montantTtcCents: number; moyenPaiement: string; nbTirages: number; produitLibelle: string | null; approximatif?: boolean } | null;
+  vente: {
+    id: string;
+    horodatage: string;
+    statut: string;
+    montantTtcCents: number;
+    moyenPaiement: string;
+    nbTirages: number;
+    produitLibelle: string | null;
+    /** Séance à 0 € : mode gratuit, code staff, sans tirage… */
+    gratuite?: string | null;
+    approximatif?: boolean;
+  } | null;
   parcours: { id: string; issue: string; dureeS: number; tirages: number } | null;
 }
 
