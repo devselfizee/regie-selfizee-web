@@ -242,7 +242,9 @@ export function GrilleMedias({ liste, page, setPage, vide, avecLieu = false }: {
                   {m.venteSeance && (
                     <span
                       className="absolute top-1 right-1 rounded bg-ok-bg px-1.5 py-0.5 text-[0.65rem] font-semibold text-ok-ink"
-                      title={`Séance payée${m.venteSeance.paiements > 1 ? ` (${m.venteSeance.paiements} paiements)` : ""}`}
+                      title={`Séance payée${m.venteSeance.paiements > 1 ? ` (${m.venteSeance.paiements} paiements)` : ""}${
+                        m.venteSeance.approximatif ? " · rapprochée par l'heure : paiement de cette borne juste après la prise de vue" : ""
+                      }`}
                     >
                       Payée · {euros(m.venteSeance.montantTtcCents)}
                     </span>

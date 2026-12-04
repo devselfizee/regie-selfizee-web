@@ -1212,7 +1212,7 @@ export interface MediaResume {
   /** Vignette JPEG en data URL ; null pour une vidéo, un média pas encore téléchargé ou purgé */
   vignette: string | null;
   /** Séance payée (ventes acceptées, hors cartes de test) : total encaissé ; dans la liste de la galerie seulement */
-  venteSeance?: { montantTtcCents: number; paiements: number; moyenPaiement: string } | null;
+  venteSeance?: { montantTtcCents: number; paiements: number; moyenPaiement: string; approximatif?: boolean } | null;
   /** Lieu du média (liste de la galerie et page « Photos ») */
   lieu?: { id: number; enseigne: string; ville: string | null } | null;
 }
