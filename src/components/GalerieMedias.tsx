@@ -434,7 +434,19 @@ function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: s
                         Sans achat{m.vente.gratuite ? ` · ${GRATUITES[m.vente.gratuite] ?? m.vente.gratuite.toLowerCase()}` : ""}
                       </span>
                     ) : (
-                      `${euros(m.vente.montantTtcCents)} · ${libelleMoyen(m.vente.moyenPaiement, m.vente.statut)} · ${STATUTS_VENTE[m.vente.statut] ?? m.vente.statut.toLowerCase()}`
+                      <>
+                        {euros(m.vente.montantTtcCents)} · {libelleMoyen(m.vente.moyenPaiement, m.vente.statut)} ·{" "}
+                        {m.vente.paiements ? (
+                          <span className="font-medium text-ok-ink">Payée{m.vente.paiements > 1 ? ` (${m.vente.paiements} paiements)` : ""}</span>
+                        ) : (
+                          <span className="font-medium text-warn-ink">Non payée · {STATUTS_VENTE[m.vente.statut] ?? m.vente.statut.toLowerCase()}</span>
+                        )}
+                        {!!m.vente.tentatives && m.vente.tentatives > (m.vente.paiements ?? 0) && (
+                          <span className="block text-xs text-ink-muted">
+                            {m.vente.tentatives} passages au terminal pour cette séance (tentatives sans réponse, refusées ou annulées comprises)
+                          </span>
+                        )}
+                      </>
                     )}
                     <span className="block text-xs text-ink-muted">
                       {dateHeure(m.vente.horodatage)}

@@ -1261,8 +1261,11 @@ export interface MediaDetail extends MediaResume {
     statut: string;
     montantTtcCents: number;
     moyenPaiement: string;
-    nbTirages: number;
+    nbTirages: number | null;
     produitLibelle: string | null;
+    /** Paiements acceptés de la séance (0 : non payée) et passages au terminal, tentatives comprises */
+    paiements?: number;
+    tentatives?: number;
     /** Séance à 0 € : mode gratuit, code staff, sans tirage… */
     gratuite?: string | null;
     approximatif?: boolean;
