@@ -8,6 +8,7 @@ import {
   createCanvas,
   createShootZones,
   createTextGuides,
+  poserEtiquette,
   reapplyCustomProps,
   restoreCanvasState,
 } from "../canvas/canvasSetup";
@@ -537,10 +538,7 @@ export function useCanvasInit(params: any) {
           target.dirty = true;
           target.setCoords();
         }
-        if (target._shootLabel) {
-          target._shootLabel.set({ left: (target.left || 0) + 8, top: (target.top || 0) + 6 });
-          target._shootLabel.setCoords();
-        }
+        poserEtiquette(target);
         canvas.requestRenderAll();
       });
 

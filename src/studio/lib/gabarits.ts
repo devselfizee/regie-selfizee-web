@@ -201,10 +201,11 @@ export const FORMATS: Format[] = [
         name: "Bande couchée + carte souvenir",
         photoZones: [
           ...[1378, 928, 478, 28].map((y) => ({ ...px(30, y, 460, 436), rotation: 270 as const })),
-          // Miniatures aux proportions de la photo couchée (436 × 460 une fois redressée), et non 282 × 200 comme
-          // sur la bande droite : dans une miniature plus large que la photo, la borne n'en gardait que le haut
-          // (têtes en bas de case, mentons coupés : tirage du 04/12/2026)
-          ...[447, 661, 875, 1089].map((y, i) => ({ ...px(837, y, 190, 200), copieDe: i + 1 })),
+          // Miniatures : la bande en petit. Couchées comme les photos (décision du 07/12/2026 : la borne les tourne
+          // aussi, on lit la carte comme la bande, d'un quart de tour), dans le même ordre (la 1re en bas), et aux
+          // proportions de leur zone (460 × 436) : dans une miniature d'autres proportions, la borne coupe la photo
+          // (282 × 200 jusqu'au 04/12/2026 : têtes en bas de case, mentons coupés).
+          ...[1089, 875, 661, 447].map((y, i) => ({ ...px(826, y, 211, 200), copieDe: i + 1, rotation: 270 as const })),
         ],
         textZones: [],
         zonesBorne: [

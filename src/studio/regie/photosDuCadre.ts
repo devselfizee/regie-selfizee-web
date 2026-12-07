@@ -26,6 +26,11 @@ import { confirmerPhotos, informerPhotos } from "./dialoguePhotos";
 //    Redimensionner une photo redimensionne sa miniature d'autant (suivreTailleDesMiniatures) : elles gardent les
 //    mêmes proportions sans qu'on ait à y penser.
 //
+// 4. Sur la bande couchée, les miniatures sont la bande en petit (décision du 07/12/2026) : couchées comme leurs
+//    photos (`_rotationPhoto`, la borne les tourne aussi) et rangées comme elles sur la page. Le gabarit le dit par
+//    la `rotation` de ses emplacements de miniatures. Un cadre d'avant, aux miniatures droites, est signalé comme
+//    une miniature déformée : le même lien les couche, les range et leur donne leurs proportions.
+//
 // Le gabarit courant est posé par l'éditeur (definirGabaritDuStudio), comme la restriction du kit
 // (lib/restrictionStudio.ts).
 
@@ -43,6 +48,9 @@ const emplacements = (copie: boolean): PhotoZone[] => (gabaritCourant?.photoZone
 
 /** Le gabarit courant a-t-il des miniatures (une copie de chaque photo sur la carte souvenir) ? */
 export const aDesMiniatures = () => emplacements(true).length > 0;
+
+/** Sur le gabarit courant, les miniatures sont-elles tournées comme leurs photos (bande couchée) ? */
+const miniaturesCommeLesPhotos = () => emplacements(true).some((z) => !!z.rotation);
 
 const zones = (canvas: any): any[] => canvas.getObjects().filter((o: any) => o._isShootZone);
 const estUneZone = (o: any) => !!o?._isShootZone;
@@ -148,6 +156,7 @@ function retirerZone(canvas: any, z: any) {
 
 /**
  * Chaque zone a son étiquette (« #1 », « #2 ↻ photo couchée »…) dès qu'il y en a plusieurs, au numéro de sa zone.
+ * Sa place et son sens (couchée comme la photo) sont tenus par suivreEtiquettesDesZones avant chaque dessin.
  * Ne renumérote rien : les numéros des photos sont ceux du cadre (l'ordre des poses à la borne).
  */
 export function assurerEtiquettes(canvas: any, fabric: any) {
@@ -156,7 +165,6 @@ export function assurerEtiquettes(canvas: any, fabric: any) {
   if (toutes.length > 1) {
     for (const z of toutes) {
       if (z._shootLabel && presents.has(z._shootLabel)) continue;
-      // Sa place est tenue par suivreEtiquettesDesZones (canvasSetup) avant chaque dessin
       const etiquette = new fabric.FabricText("#", {
         left: (z.left || 0) + 8, top: (z.top || 0) + 6, originX: "left", originY: "top",
         fontSize: 16, fontFamily: "sans-serif", fontWeight: "bold", fill: "#4f46e5", selectable: false, evented: false,
@@ -175,7 +183,8 @@ export function assurerEtiquettes(canvas: any, fabric: any) {
 /**
  * Remet chaque photo avec sa miniature (gabarit à miniatures seulement). Les numéros des photos ne changent pas.
  *  1. Des photos sans miniature ET des miniatures sans photo : le lien est cassé (cadre d'avant le 03/12/2026). Les
- *     miniatures sont redonnées aux photos dans l'ordre de la carte : la plus haute à la photo n°1, etc.
+ *     miniatures sont redonnées aux photos dans l'ordre de la carte : la plus haute à la photo n°1, etc. Sur la
+ *     bande couchée, où la photo n°1 est en bas : la plus haute à la photo la plus haute (la bande en petit).
  *  2. Une photo encore sans miniature : sa miniature est créée, à sa place du gabarit.
  *  3. Une miniature encore sans photo : `orphelines` dit quoi en faire. « creerPhoto » : on vient de l'ajouter
  *     (miniature dupliquée ou collée), sa photo est créée sur la bande, dans la limite de PHOTOS_MAX.
@@ -189,7 +198,9 @@ export function completerPaires(canvas: any, fabric: any, orphelines: "creerPhot
   let { libres, sansMiniature } = trierMiniatures(canvas);
 
   if (libres.length && sansMiniature.length) {
-    const numeros = photos(canvas).map((p) => p._shootIndex).sort((a, b) => a - b);
+    const numeros = miniaturesCommeLesPhotos()
+      ? photos(canvas).sort(parPosition).map((p) => p._shootIndex)
+      : photos(canvas).map((p) => p._shootIndex).sort((a, b) => a - b);
     const toutes = miniatures(canvas).sort(parPosition);
     toutes.forEach((m, i) => { m._shootIndex = numeros[i] ?? 0; });
     ({ libres, sansMiniature } = trierMiniatures(canvas));
@@ -305,40 +316,76 @@ export async function autoriserSuppression(canvas: any, objets: any[]): Promise<
 /** Écart toléré entre les proportions d'une miniature et celles de sa photo (bande droite du kit : 0,4 %). */
 const ECART_PROPORTIONS = 0.03;
 
+const estCouchee = (rotation: any) => rotation === 90 || rotation === 270;
+
 /** Largeur / hauteur de la photo telle qu'elle se lit : couchée d'un quart de tour, les côtés de sa zone s'inversent. */
-function proportions(z: any): number {
+function proportions(z: any, rotation: any = z._rotationPhoto): number {
   const l = (z.width || 0) * (z.scaleX || 1);
   const h = (z.height || 0) * (z.scaleY || 1);
   if (!l || !h) return 0;
-  return z._rotationPhoto === 90 || z._rotationPhoto === 270 ? h / l : l / h;
+  return estCouchee(rotation) ? h / l : l / h;
 }
 
-/** Les miniatures qui n'ont pas les proportions de leur photo, chacune avec les proportions à prendre. */
-function miniaturesDeformees(canvas: any): { miniature: any; voulues: number }[] {
+/**
+ * Les miniatures à ajuster, chacune avec ce qu'elle doit prendre : les proportions de sa photo (`voulues`) et, sur un
+ * gabarit aux miniatures couchées, le quart de tour de sa photo (`rotation` ; ailleurs, le sien).
+ */
+function miniaturesDeformees(canvas: any): { miniature: any; voulues: number; rotation: number }[] {
   if (!aDesMiniatures()) return [];
+  const commeLesPhotos = miniaturesCommeLesPhotos();
   const parNumero = new Map<number, any>(photos(canvas).map((p) => [p._shootIndex, p]));
   return trierMiniatures(canvas).liees.flatMap((miniature) => {
-    const voulues = proportions(parNumero.get(miniature._shootIndex));
-    const actuelles = proportions(miniature);
-    return voulues && actuelles && Math.abs(actuelles / voulues - 1) > ECART_PROPORTIONS ? [{ miniature, voulues }] : [];
+    const photo = parNumero.get(miniature._shootIndex);
+    const rotation = (commeLesPhotos ? photo._rotationPhoto : miniature._rotationPhoto) || 0;
+    const voulues = proportions(photo);
+    const actuelles = proportions(miniature, rotation);
+    const deformee = !!voulues && !!actuelles && Math.abs(actuelles / voulues - 1) > ECART_PROPORTIONS;
+    return deformee || rotation !== (miniature._rotationPhoto || 0) ? [{ miniature, voulues, rotation }] : [];
   });
 }
 
-/** Nombre de miniatures dont la borne couperait la photo (0 : aucune, ou gabarit sans miniatures). */
+/** Nombre de miniatures dont la borne couperait la photo, ou qu'elle ne tournerait pas comme elle (0 : aucune). */
 export const miniaturesAAjuster = (canvas: any): number => miniaturesDeformees(canvas).length;
 
+/** Parmi elles, celles qui ne sont pas tournées comme leur photo (bande couchée : cadre d'avant le 07/12/2026). */
+export const miniaturesACoucher = (canvas: any): number =>
+  miniaturesDeformees(canvas).filter((d) => d.rotation !== (d.miniature._rotationPhoto || 0)).length;
+
 /**
- * Donne à chaque miniature les proportions de sa photo (lien « Ajuster les miniatures »). Elle reste dans la place
- * qu'elle occupe, centrée au même point : seul son côté en trop est réduit, rien ne déborde sur le reste de la carte.
+ * Range les miniatures comme les photos : la plus haute de la carte reprend la photo la plus haute de la bande, etc.
+ * Sur la bande couchée, la photo n°1 est en bas de la page : sa miniature aussi, et la carte se lit comme la bande.
+ * Seuls les numéros changent, rien ne bouge. Ne fait rien si une photo ou une miniature n'a pas sa paire.
+ */
+function rangerCommeLesPhotos(canvas: any) {
+  const { liees, libres, sansMiniature } = trierMiniatures(canvas);
+  if (libres.length || sansMiniature.length) return;
+  const numeros = photos(canvas).sort(parPosition).map((p) => p._shootIndex);
+  liees.sort(parPosition).forEach((m, i) => { m._shootIndex = numeros[i]; });
+}
+
+/**
+ * Met chaque miniature d'accord avec sa photo (lien « Ajuster les miniatures aux photos », ou « Coucher les
+ * miniatures comme les photos »).
+ *  1. Bande couchée : une miniature restée droite prend le quart de tour de sa photo (la borne la tournera), et les
+ *     miniatures se rangent comme les photos.
+ *  2. Chacune prend les proportions de sa photo. Elle reste dans la place qu'elle occupe, centrée au même point :
+ *     seul son côté en trop est réduit, rien ne déborde sur le reste de la carte.
  */
 export function ajusterMiniatures(canvas: any) {
-  const deformees = miniaturesDeformees(canvas);
-  for (const { miniature: m, voulues } of deformees) {
+  const avant = miniaturesDeformees(canvas);
+  const aTourner = avant.filter((d) => d.rotation !== (d.miniature._rotationPhoto || 0));
+  for (const { miniature: m, rotation } of aTourner) {
+    if (rotation) m._rotationPhoto = rotation;
+    else delete m._rotationPhoto;
+  }
+  if (aTourner.length) rangerCommeLesPhotos(canvas);
+  // Proportions revues après coup : tournée ou rangée ailleurs, une miniature n'a plus la même photo à suivre
+  for (const { miniature: m, voulues } of miniaturesDeformees(canvas)) {
     const centre = m.getCenterPoint();
     const l = m.width * (m.scaleX || 1);
     const h = m.height * (m.scaleY || 1);
     // Proportions de la zone elle-même : inversées si la miniature est couchée
-    const cible = m._rotationPhoto === 90 || m._rotationPhoto === 270 ? 1 / voulues : voulues;
+    const cible = estCouchee(m._rotationPhoto) ? 1 / voulues : voulues;
     if (l / h > cible) m.set({ scaleX: (h * cible) / m.width });
     else m.set({ scaleY: l / cible / m.height });
     m.setPositionByOrigin(centre, "center", "center");
@@ -346,7 +393,10 @@ export function ajusterMiniatures(canvas: any) {
   }
   canvas.discardActiveObject();
   canvas.requestRenderAll();
-  if (deformees.length) canvas.fire("object:modified", { target: deformees[0].miniature, _historyLabel: "Miniatures ajustées aux photos" });
+  if (avant.length) {
+    const _historyLabel = aTourner.length ? "Miniatures couchées comme les photos" : "Miniatures ajustées aux photos";
+    canvas.fire("object:modified", { target: avant[0].miniature, _historyLabel });
+  }
 }
 
 // ── La miniature suit la taille de sa photo ──
@@ -357,7 +407,7 @@ function tailleVue(z: any): { l: number; h: number } {
   return { l: (z.width || 0) * Math.hypot(a, b), h: (z.height || 0) * Math.hypot(c, d) };
 }
 
-const couchee = (z: any) => z._rotationPhoto === 90 || z._rotationPhoto === 270;
+const couchee = (z: any) => estCouchee(z._rotationPhoto);
 const aChange = (avant: { l: number; h: number }, apres: { l: number; h: number }) =>
   Math.abs(apres.l / avant.l - 1) > 0.001 || Math.abs(apres.h / avant.h - 1) > 0.001;
 

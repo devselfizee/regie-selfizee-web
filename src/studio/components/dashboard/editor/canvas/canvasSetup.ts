@@ -279,9 +279,8 @@ export function createShootZones(
     canvas.add(rect);
 
     if (gabarit.photoZones.length > 1) {
-      const label = new fabric.FabricText(zone.rotation ? `#${numero} ↻ photo couchée` : `#${numero}`, {
-        left: zoneLeft + 8,
-        top: zoneTop + 6,
+      const label = new fabric.FabricText(texteEtiquetteShoot(rect), {
+        ...placeEtiquette(rect),
         originX: "left",
         originY: "top",
         fontSize: 16,
@@ -302,23 +301,62 @@ export function createShootZones(
 
 // ── Étiquettes des zones photo ──
 
-/** Décalage de l'étiquette (« #1 », « #2 ↻ photo couchée ») depuis le coin haut gauche de sa zone. */
+/** Décalage de l'étiquette (« #1 », « #2 ↻ photo couchée ») depuis le coin de sa zone où commence la photo. */
 const DECALAGE_ETIQUETTE = { x: 8, y: 6 };
 
+/** Quart de tour le plus proche d'un angle : 0, 90, 180 ou 270. */
+const quartDeTour = (angle: any): number => (((Math.round((Number(angle) || 0) / 90) * 90) % 360) + 360) % 360;
+
 /**
- * Coin haut gauche d'un objet sur la page, tel qu'on le voit : sa place dans une sélection multiple ou un groupe,
- * son origine, son échelle et sa rotation comprises (boîte englobante de ses quatre coins).
- * `left` / `top` ne suffisent pas : dans une sélection multiple, ils sont comptés depuis le centre de la sélection.
+ * Où va l'étiquette d'une zone photo, et dans quel sens elle s'écrit : dans le sens de la photo. Photo droite : en
+ * haut à gauche de la zone, comme toujours. Photo couchée (`_rotationPhoto`, bande couchée) : au coin de la zone où
+ * commence la photo une fois redressée, tournée comme elle. Un numéro couché dit que la photo l'est, sur la bande
+ * comme sur ses copies de la carte souvenir (demande du 07/12/2026).
+ * `rotation` : pour chercher l'étiquette d'une zone telle qu'elle a été enregistrée (droite dans un ancien cadre).
  */
-export function coinHautGauche(obj: any): { left: number; top: number } {
-  const [a, b, c, d, e, f] = obj.calcTransformMatrix();
-  const w = (obj.width || 0) / 2;
-  const h = (obj.height || 0) / 2;
-  const coins = [[-w, -h], [w, -h], [w, h], [-w, h]];
+export function placeEtiquette(zone: any, rotation: number = quartDeTour(zone._rotationPhoto)): { left: number; top: number; angle: number } {
+  // La zone telle qu'on la voit sur la page (boîte de ses quatre coins) : sa place dans une sélection multiple ou un
+  // groupe, son origine, son échelle et sa rotation comprises. `left` / `top` ne suffisent pas : dans une sélection
+  // multiple, ils sont comptés depuis le centre de la sélection.
+  const [a, b, c, d, e, f] = zone.calcTransformMatrix();
+  const w = (zone.width || 0) / 2;
+  const h = (zone.height || 0) / 2;
+  const coins = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => ({ x: a * x + c * y + e, y: b * x + d * y + f }));
+  const gauche = Math.min(...coins.map((p) => p.x));
+  const droite = Math.max(...coins.map((p) => p.x));
+  const haut = Math.min(...coins.map((p) => p.y));
+  const bas = Math.max(...coins.map((p) => p.y));
+  // Sens d'écriture (cos, sin) : vers la droite, le bas, la gauche ou le haut de la page
+  const [cos, sin] = [[1, 0], [0, 1], [-1, 0], [0, -1]][rotation / 90];
+  const coin = { x: rotation === 90 || rotation === 180 ? droite : gauche, y: rotation === 180 || rotation === 270 ? bas : haut };
   return {
-    left: Math.min(...coins.map(([x, y]) => a * x + c * y + e)),
-    top: Math.min(...coins.map(([x, y]) => b * x + d * y + f)),
+    left: coin.x + DECALAGE_ETIQUETTE.x * cos - DECALAGE_ETIQUETTE.y * sin,
+    top: coin.y + DECALAGE_ETIQUETTE.x * sin + DECALAGE_ETIQUETTE.y * cos,
+    angle: rotation,
   };
+}
+
+/**
+ * L'étiquette posée sur une zone, parmi `etiquettes` : celle qui est à sa place, dans le sens où elle est écrite.
+ * Les étiquettes sont enregistrées avec le cadre mais pas leur lien avec leur zone : il est refait d'après leur place
+ * (réouverture, annuler / rétablir). Une étiquette droite est cherchée en haut à gauche de la zone (cadre d'avant
+ * les numéros couchés), une étiquette couchée au coin où elle a été posée.
+ */
+export function etiquettePoseeSur(zone: any, etiquettes: any[], tolerance = 5): any {
+  const posee = (l: any, rotation: number) => {
+    const place = placeEtiquette(zone, rotation);
+    return Math.abs((l.left || 0) - place.left) < tolerance && Math.abs((l.top || 0) - place.top) < tolerance;
+  };
+  // À défaut, une étiquette couchée restée en haut à gauche (enregistrée entre un geste et le dessin suivant)
+  return etiquettes.find((l: any) => posee(l, quartDeTour(l.angle))) ?? etiquettes.find((l: any) => posee(l, 0));
+}
+
+/** Remet l'étiquette d'une zone à sa place tout de suite, sans attendre le prochain dessin du canvas. */
+export function poserEtiquette(zone: any) {
+  const etiquette = zone?._shootLabel;
+  if (!etiquette) return;
+  etiquette.set({ ...placeEtiquette(zone), originX: "left", originY: "top" });
+  etiquette.setCoords();
 }
 
 /**
@@ -329,9 +367,9 @@ export function coinHautGauche(obj: any): { left: number; top: number } {
  * plusieurs zones ensemble laissait leurs étiquettes sur place (retour du 03/12/2026). Elle est maintenant recalée
  * juste avant chaque dessin du canvas, d'après la position réelle de sa zone : aucun geste ne peut l'oublier.
  *
- * Son texte est tenu de la même façon (« #2 », « #2 ↻ photo couchée ») : une étiquette écrite « #2 » par un des
- * gestes qui en créent (réouverture d'un cadre, collage, modèle du catalogue…) ne disait plus que la photo est
- * couchée, alors que la zone l'est toujours et que la borne la tourne (retour du 07/12/2026).
+ * Son texte et son sens sont tenus de la même façon (« #2 », « #2 ↻ photo couchée » écrit couché) : une étiquette
+ * écrite « #2 » par un des gestes qui en créent (réouverture d'un cadre, collage, modèle du catalogue…) ne disait
+ * plus que la photo est couchée, alors que la zone l'est toujours et que la borne la tourne (retour du 07/12/2026).
  */
 export function suivreEtiquettesDesZones(canvas: any) {
   canvas.on("before:render", () => {
@@ -341,11 +379,10 @@ export function suivreEtiquettesDesZones(canvas: any) {
       // Zone sans numéro (ancien cadre) : son étiquette garde le texte qu'on lui a donné
       const texte = zone._shootIndex || zone._shootCopie ? texteEtiquetteShoot(zone) : etiquette.text;
       if (etiquette.text !== texte) etiquette.set({ text: texte });
-      const coin = coinHautGauche(zone);
-      const left = coin.left + DECALAGE_ETIQUETTE.x;
-      const top = coin.top + DECALAGE_ETIQUETTE.y;
-      if (Math.abs((etiquette.left || 0) - left) < 0.01 && Math.abs((etiquette.top || 0) - top) < 0.01) continue;
-      etiquette.set({ left, top });
+      const place = placeEtiquette(zone);
+      const enPlace = Math.abs((etiquette.left || 0) - place.left) < 0.01 && Math.abs((etiquette.top || 0) - place.top) < 0.01;
+      if (enPlace && (etiquette.angle || 0) === place.angle) continue;
+      etiquette.set({ ...place, originX: "left", originY: "top" });
       etiquette.setCoords();
     }
   });
@@ -358,8 +395,12 @@ export function suivreEtiquettesDesZones(canvas: any) {
  * miniatures de la carte souvenir) ne comptent pas : chacune suit la zone dont elle reprend la photo ;
  * celle d'une zone supprimée passe à 0 (ignorée à la génération du config.json).
  */
-/** Texte de l'étiquette d'une zone photo : « #2 », « #2 ↻ photo couchée », « #– » pour une miniature sans photo. */
-export const texteEtiquetteShoot = (s: any) => (s._shootIndex ? `#${s._shootIndex}` : "#–") + (s._rotationPhoto ? " ↻ photo couchée" : "");
+/**
+ * Texte de l'étiquette d'une zone photo : « #2 », « #2 ↻ photo couchée », « #– » pour une miniature sans photo.
+ * Une copie couchée n'a que son numéro : écrit couché comme elle (placeEtiquette), il le dit déjà.
+ */
+export const texteEtiquetteShoot = (s: any) =>
+  (s._shootIndex ? `#${s._shootIndex}` : "#–") + (s._rotationPhoto && !s._shootCopie ? " ↻ photo couchée" : "");
 
 export function renumeroterShoots(shoots: any[]) {
   const nouveaux = new Map<number, number>();
@@ -472,11 +513,7 @@ export function reapplyCustomProps(canvas: any, jsonObj?: any) {
   const shoots = objects.filter((o: any) => o._isShootZone);
   const labels = objects.filter((o: any) => o._isShootLabel);
   shoots.forEach((shoot: any) => {
-    const lbl = labels.find(
-      (l: any) =>
-        Math.abs((l.left || 0) - (shoot.left || 0) - 8) < 5 &&
-        Math.abs((l.top || 0) - (shoot.top || 0) - 6) < 5,
-    );
+    const lbl = etiquettePoseeSur(shoot, labels);
     if (lbl) {
       shoot._shootLabel = lbl;
       (lbl as any)._shootZone = shoot;
@@ -768,12 +805,7 @@ export async function restoreCanvasState(
         const shoots = canvas.getObjects().filter((o: any) => o._isShootZone);
         if (shoots.length > 1) {
           const existingLabels = canvas.getObjects().filter((o: any) => o._isShootLabel);
-          const shootsWithoutLabel = shoots.filter((s: any) =>
-            !existingLabels.some((l: any) =>
-              Math.abs((l.left || 0) - (s.left || 0) - 8) < 10 &&
-              Math.abs((l.top || 0) - (s.top || 0) - 6) < 10
-            )
-          );
+          const shootsWithoutLabel = shoots.filter((s: any) => !etiquettePoseeSur(s, existingLabels, 10));
           for (const shoot of shootsWithoutLabel) {
             const idx = shoot._shootIndex || (shoots.indexOf(shoot) + 1);
             const label = new fabric.FabricText(`#${idx}`, {
