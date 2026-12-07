@@ -479,18 +479,22 @@ export function reapplyCustomProps(canvas: any, jsonObj?: any) {
   // Apply interactive properties based on custom props
   objects.forEach((o: any) => {
     if (o._isShootZone) {
-      const locked = o._shootLocked !== false;
+      // Régie : un shoot est verrouillé à chaque chargement du JSON, même enregistré déverrouillé (demande du
+      // 08/12/2026) : on ne déplace pas une photo par mégarde en rouvrant un cadre. Il se déverrouille comme avant
+      // (bandeau « objet verrouillé », cadenas des calques) ; annuler / rétablir ne passe pas par ici.
+      o._shootLocked = true;
+      o._locked = true;
       o.set({
         visible: true,
         selectable: true,
         evented: true,
-        lockMovementX: locked,
-        lockMovementY: locked,
-        lockScalingX: locked,
-        lockScalingY: locked,
-        lockRotation: locked,
-        hasControls: !locked,
-        hoverCursor: locked ? "pointer" : "move",
+        lockMovementX: true,
+        lockMovementY: true,
+        lockScalingX: true,
+        lockScalingY: true,
+        lockRotation: true,
+        hasControls: false,
+        hoverCursor: "pointer",
       });
     }
     if (o._isShootLabel || o._isTextGuide || o._isDesignAreaBg) {
