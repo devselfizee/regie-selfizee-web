@@ -985,6 +985,8 @@ export interface ReglagesEvenement {
   tarifs: {
     /** Reprendre les tarifs du lieu (la grille ci-dessous est alors celle du lieu) */
     herite: boolean;
+    /** Événement gratuit : la borne ne fait rien payer (enablePayment à faux) ; la grille reste enregistrée */
+    gratuit: boolean;
     paliers: { de: number; prixCents: number }[];
     palierMisEnAvant: number | null;
     libelleMisEnAvant: string;
@@ -1064,6 +1066,8 @@ export interface EvenementPonctuel {
   heureFin: string | null;
   /** Reprend les tarifs du lieu */
   tarifsHerites: boolean;
+  /** Événement gratuit : rien n'est payé à la borne */
+  gratuit: boolean;
   /** Tarifs pratiqués (ceux du lieu s'il en hérite) */
   tarifs: GrilleTarifs;
   version: number;

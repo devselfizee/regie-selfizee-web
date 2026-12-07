@@ -459,7 +459,13 @@ const CODE = "ml-2 rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[0.7rem]
  * Tarifs pratiqués, en court : les prix des paliers (« 3,50 · 3,00 · 2,50 € », celui mis en avant en couleur) ; le
  * détail (paliers, +1 pour un pote, origine) au survol.
  */
-export function TarifsCourts({ grille: g, herite }: { grille: GrilleTarifs; herite: boolean }) {
+export function TarifsCourts({ grille: g, herite, gratuit }: { grille: GrilleTarifs; herite: boolean; gratuit?: boolean }) {
+  if (gratuit)
+    return (
+      <span className="text-sm font-semibold whitespace-nowrap" title="Événement gratuit : la borne ne fait rien payer">
+        Gratuit
+      </span>
+    );
   const detail = [
     ...g.paliers.map((p) => `${p.de === 1 ? "1 tirage" : `dès ${p.de}`} : ${euros(p.prixCents)}${g.palierMisEnAvant === p.de ? " (mis en avant)" : ""}`),
     ...(g.plusUnCents ? [`+1 pour un pote : ${euros(g.plusUnCents)}`] : []),
@@ -726,7 +732,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                     </>
                   )}
                 </td>
-                <td className="px-3 py-2.5"><TarifsCourts grille={defaut.reglages.tarifs} herite={defaut.reglages.tarifs.herite} /></td>
+                <td className="px-3 py-2.5"><TarifsCourts grille={defaut.reglages.tarifs} herite={defaut.reglages.tarifs.herite} gratuit={defaut.reglages.tarifs.gratuit} /></td>
                 <td className="px-3 py-2.5">
                   <PublicationDefaut d={defaut} />
                   {defaut.enregistre && <SurLesBornes code={defaut.code} version={defaut.version} installations={installations.data} />}
@@ -812,7 +818,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                     {p === "en-cours" && <span className="ml-1.5 font-semibold">· en cours</span>}
                     {p === "passe" && <span className="ml-1.5 text-ink-muted">· passé</span>}
                   </td>
-                  <td className="px-3 py-2.5"><TarifsCourts grille={e.tarifs} herite={e.tarifsHerites} /></td>
+                  <td className="px-3 py-2.5"><TarifsCourts grille={e.tarifs} herite={e.tarifsHerites} gratuit={e.gratuit} /></td>
                   <td className="px-3 py-2.5">
                     <Publication e={e} maintenant={maintenant} />
                     {p !== "passe" && <SurLesBornes code={e.code} version={e.version} installations={installations.data} />}
