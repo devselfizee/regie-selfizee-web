@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { deconnecter, keycloak } from "@/lib/auth";
 import { useMoi } from "@/lib/session";
 
 /**
  * En-tête des comptes clients de la Régie (realm « regie ») : même apparence que l'en-tête de la plateforme Konitys
  * (HeaderBar chargé en ligne pour les salariés), repris classe pour classe, sans ce qui ne les concerne pas :
- * sélecteur d'apps, recherche, « Créer », tickets, notifications, aide, « Préférences ». « Mon compte » ouvre la page du
- * compte Keycloak (realm « regie ») : nom, e-mail, mot de passe ; la Régie ne modifie jamais l'identité d'un compte.
+ * sélecteur d'apps, recherche, « Créer », tickets, notifications, aide, « Préférences ». « Mon compte » ouvre la page
+ * /mon-compte de la Régie (pas la console Keycloak, retour de Seb du 05/12).
  */
 export function EnTeteClient() {
   const moi = useMoi();
@@ -80,17 +81,16 @@ export function EnTeteClient() {
                     </div>
                   </div>
                 )}
-                {keycloak() && (
-                  <div className="border-t border-[var(--k-border)] py-1">
-                    <a
-                      href={keycloak()!.createAccountUrl({ redirectUri: typeof window === "undefined" ? undefined : window.location.href })}
-                      className="flex w-full items-center gap-3 px-4 py-2 text-left text-[13px] text-[var(--k-text)] transition hover:bg-slate-50"
-                    >
-                      <IconeCompte className="h-4 w-4 text-[var(--k-muted)]" />
-                      Mon compte
-                    </a>
-                  </div>
-                )}
+                <div className="border-t border-[var(--k-border)] py-1">
+                  <Link
+                    href="/mon-compte"
+                    onClick={() => setOuvert(false)}
+                    className="flex w-full items-center gap-3 px-4 py-2 text-left text-[13px] text-[var(--k-text)] transition hover:bg-slate-50"
+                  >
+                    <IconeCompte className="h-4 w-4 text-[var(--k-muted)]" />
+                    Mon compte
+                  </Link>
+                </div>
                 {keycloak() && (
                   <div className="border-t border-[var(--k-border)] pt-1">
                     <button
