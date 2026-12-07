@@ -515,8 +515,11 @@ export function useCanvasExport({
       });
 
       // Draw stroke borders outside the holes
+      // Régie : seulement si le contour a une couleur. Un shoot peut garder une épaisseur de contour sans couleur
+      // (`stroke` vide) : `strokeStyle = ""` est ignoré par le navigateur, le contour partait donc en NOIR dans
+      // l'image du cadre, alors que le studio n'en montre aucun (bande noire au bord des photos, tirages du 08/12/2026).
       for (const zone of shootZones) {
-        if (!zone.strokeWidth || zone.strokeWidth <= 0) continue;
+        if (!zone.strokeWidth || zone.strokeWidth <= 0 || !zone.stroke) continue;
         ctx.save();
         const sw = zone.strokeWidth;
         const half = sw / 2;
@@ -740,7 +743,8 @@ export function useCanvasExport({
         });
 
         for (const zone of shootZones) {
-          if (!zone.strokeWidth || zone.strokeWidth <= 0) continue;
+          // Pas de contour sans couleur (voir handleDownloadPNG)
+          if (!zone.strokeWidth || zone.strokeWidth <= 0 || !zone.stroke) continue;
           ctx.save();
           const sw = zone.strokeWidth;
           const half = sw / 2;
@@ -851,7 +855,7 @@ export function useCanvasExport({
           tctx.stroke();
           tctx.restore();
           // Draw stroke border if any
-          if (zone.strokeWidth && zone.strokeWidth > 0) {
+          if (zone.strokeWidth && zone.strokeWidth > 0 && zone.stroke) {
             tctx.save();
             if (zone.angle) {
               tctx.translate(zone.left, zone.top);
