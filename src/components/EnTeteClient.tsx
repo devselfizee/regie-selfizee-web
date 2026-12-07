@@ -30,14 +30,15 @@ export function EnTeteClient() {
       style={{ background: "linear-gradient(to right, white, rgba(239, 246, 255, 0.4))" }}
     >
       <div className="flex h-12 items-center gap-2 px-3 md:gap-3 md:px-4">
-        {/* Marque et application courante (comme le sélecteur d'apps, sans menu : le client n'a que la Régie) */}
+        {/* Marque et application courante (comme le sélecteur d'apps, sans menu : le client n'a que la Régie). Jamais
+            « Konitys » chez un client (07/12/2026) : Selfizee partout. */}
         <div className="flex h-9 items-center gap-2 rounded-lg px-2.5">
-          <span className="text-[14px] font-bold tracking-tight text-[var(--k-text)]">KONITYS</span>
+          <span className="text-[14px] font-bold tracking-tight text-[var(--k-text)]">SELFIZEE</span>
           <span className="text-[var(--k-muted)]/30">/</span>
           <span className="flex h-6 w-6 items-center justify-center rounded-md" style={{ backgroundColor: `${COULEUR_APP}15` }}>
             <IconeGrille className="h-4 w-4" couleur={COULEUR_APP} />
           </span>
-          <span className="text-[14px] font-semibold" style={{ color: COULEUR_APP }}>Régie Selfizee</span>
+          <span className="text-[14px] font-semibold" style={{ color: COULEUR_APP }}>Espace client</span>
         </div>
         {moi.entreprise && (
           <>
