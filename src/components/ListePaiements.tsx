@@ -15,6 +15,7 @@ import { CalendrierVentes } from "./CalendrierVentes";
 import { BasculeHt, usePreferenceHt } from "./BasculeHt";
 import { usePerm } from "@/lib/perms";
 import { estCompteClient } from "@/lib/auth";
+import { VignetteVente } from "./VignetteVente";
 
 const STATUTS: Record<string, { libelle: string; ton: "ok" | "warn" | "crit" | "neutre" }> = {
   ACCEPTEE: { libelle: "Acceptée", ton: "ok" },
@@ -429,18 +430,7 @@ function TableauPaiements({ lignes, ht, onRecap, onRembourser }: { lignes: Vente
                 </td>
                 {voitPhotos && (
                 <td className="px-1 py-1.5">
-                  {v.photoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- vignette externe (PikCloud)
-                    <img src={v.photoUrl} alt="" loading="lazy" className="h-10 w-10 rounded object-cover" />
-                  ) : (
-                    <span
-                    className="flex h-10 w-10 items-center justify-center rounded bg-surface-2 text-xs text-ink-muted"
-                    title={v.raisonSansPhoto ?? undefined}
-                    aria-label={v.raisonSansPhoto ?? undefined}
-                  >
-                    {v.raisonSansPhoto ? "?" : ""}
-                  </span>
-                  )}
+                  <VignetteVente photoUrl={v.photoUrl} raison={v.raisonSansPhoto} />
                 </td>
                 )}
                 <td className="px-3 py-2">

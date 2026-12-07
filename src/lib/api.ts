@@ -212,6 +212,8 @@ export interface StatsGlobales {
     photoUrl: string | null;
     /** Sans photo : pourquoi (borne qui n'envoie pas ses photos, photo pas encore reçue…) */
     raisonSansPhoto?: string | null;
+    /** Événement booth : photoUrl est la vignette chez Booth (404 possible, la raison s'affiche alors) */
+    photoBooth?: boolean;
   }[];
   /** Réservé admin : commissions des périodes calculées comprises dans la période */
   commissions: { montantCents: number; nbPeriodes: number; nbAValider: number } | null;
@@ -887,6 +889,8 @@ export interface Vente {
   photoUrl: string | null;
   /** Sans photo : pourquoi (borne qui n'envoie pas ses photos, photo pas encore reçue…) */
   raisonSansPhoto?: string | null;
+  /** Événement booth : photoUrl est la vignette chez Booth (404 possible, la raison s'affiche alors) */
+  photoBooth?: boolean;
   /** Nom de la carte de test (Paramètres) : vente hors chiffres réels ; null pour une vraie vente */
   carteTest: string | null;
   /** Codes de remise utilisés pour la vente (envoyé avec elle ou utilisé pendant sa séance) */
@@ -931,6 +935,10 @@ export interface RecapVente extends Vente {
   photoUuid: string | null;
   /** Page souvenir de la séance (QR imprimé) ; null sans média relié ou sans le droit de voir les médias */
   pageSouvenir?: string | null;
+  /** Événement booth : la photo est chez Booth (docs/photos-booth-dans-regie.md de l'API) */
+  photoBooth?: boolean;
+  /** Page de la photo chez Booth (« Voir chez Booth ») */
+  lienBooth?: string | null;
 }
 
 // Fiche événement d'un lieu (config de la borne, CDC page souvenir § 13). Montants en centimes.
@@ -1243,6 +1251,49 @@ export interface ResumeMedias {
   enErreur: number;
   parEvenement: { id: number; code: string; nom: string | null; habituel: boolean; total: number }[];
   parType: { type: string; total: number }[];
+  /** Créneaux booth du lieu : leurs photos restent chez Booth, la galerie les lit là-bas */
+  booth?: CreneauBoothGalerie[];
+}
+
+/** Créneau booth du lieu dans la galerie (jours « AAAA-MM-JJ », heures « HH:mm » de Paris) */
+export interface CreneauBoothGalerie {
+  id: number;
+  code: string;
+  nom: string | null;
+  /** Événement booth par défaut du lieu : pas de dates, seulement celles choisies dans la galerie */
+  parDefaut: boolean;
+  dateDebut: string;
+  dateFin: string;
+  heureDebut: string | null;
+  heureFin: string | null;
+}
+
+/** Photo d'un événement booth, lue chez Booth (adresses publiques de Booth, rien n'est copié dans la Régie) */
+export interface PhotoBooth {
+  uuid: string | null;
+  borne: string | null;
+  datePhoto: string | null;
+  video: boolean;
+  urlPhoto: string | null;
+  urlVignette: string | null;
+  nbTirages: number | null;
+  test: boolean;
+  /** Une vraie vente du lieu a le photo_uuid de cette photo */
+  vendue: boolean;
+  /** Page de la photo chez Booth ; null sans photo_uuid */
+  lienBooth: string | null;
+}
+
+export interface PagePhotosBooth {
+  total: number;
+  page: number;
+  parPage: number;
+  /** Période demandée à Booth, heure locale « AAAA-MM-JJ HH:MM:SS » ; null : sans limite */
+  du: string | null;
+  au: string | null;
+  /** Bornes affectées au lieu sur la période */
+  bornes: string[];
+  photos: PhotoBooth[];
 }
 
 export interface MediaDetail extends MediaResume {

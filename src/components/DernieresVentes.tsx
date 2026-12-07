@@ -9,6 +9,7 @@ import { Vide } from "./Etat";
 import { Modale } from "./Modale";
 import { RecapCommande } from "./RecapCommande";
 import { NavigationRecap } from "./ListePaiements";
+import { VignetteVente } from "./VignetteVente";
 
 const jourHeureCourtFmt = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const jourHeureCourt = (iso: string) => jourHeureCourtFmt.format(new Date(iso)).replace(",", "");
@@ -48,18 +49,7 @@ export function DernieresVentes({ ventes, ht, sansLieu = false }: { ventes: Stat
             >
               <td className="py-2 pr-3 whitespace-nowrap text-ink-2">{jourHeureCourt(v.horodatage)}</td>
               <td className="py-1.5 pr-3">
-                {v.photoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- vignette (data URL) de la séance
-                  <img src={v.photoUrl} alt="" loading="lazy" className="h-10 w-10 rounded object-cover" />
-                ) : (
-                  <span
-                    className="flex h-10 w-10 items-center justify-center rounded bg-surface-2 text-xs text-ink-muted"
-                    title={v.raisonSansPhoto ?? undefined}
-                    aria-label={v.raisonSansPhoto ?? undefined}
-                  >
-                    {v.raisonSansPhoto ? "?" : ""}
-                  </span>
-                )}
+                <VignetteVente photoUrl={v.photoUrl} raison={v.raisonSansPhoto} />
               </td>
               <td className="py-2 pr-3">
                 {sansLieu ? (

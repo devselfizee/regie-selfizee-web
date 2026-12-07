@@ -8,6 +8,7 @@ import { Badge, Chargement, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { usePerm } from "@/lib/perms";
 import { dateHeure, euros, GRATUITES, libelleMoyen, nombre } from "@/lib/format";
+import { GalerieBooth, libelleCreneauBooth } from "@/components/GalerieBooth";
 
 // Galerie des médias reçus de PikCloud pour un lieu (onglet Galerie de la fiche lieu) : les photos et vidéos
 // des séances, par événement. Les vignettes arrivent avec la liste ; le fichier en taille réelle est lu avec
@@ -72,11 +73,15 @@ export function GalerieMedias({ lieuId, evenementId }: { lieuId: number; eveneme
   const [page, setPage] = useState(1);
 
   const resume = useQuery({ queryKey: ["medias-resume", lieuId], queryFn: () => api<ResumeMedias>(`/lieux/${lieuId}/medias/resume`) });
+  // Créneau booth choisi (« booth:<id> ») : ses photos sont lues chez Booth, pas dans la table des médias
+  const estBooth = evenement.startsWith("booth:");
+  const creneauBooth = estBooth ? (resume.data?.booth?.find((b) => `booth:${b.id}` === evenement) ?? null) : null;
   const filtres = { evenement, type, du, au, tests: tests ? "1" : "", vente, page, parPage: PAR_PAGE };
   const liste = useQuery({
     queryKey: ["medias", lieuId, filtres],
     queryFn: () => api<PageMedias>(`/lieux/${lieuId}/medias${qs(filtres)}`),
     placeholderData: keepPreviousData,
+    enabled: !estBooth,
   });
 
   const changer = <T,>(set: (v: T) => void) => (v: T) => {
@@ -97,7 +102,7 @@ export function GalerieMedias({ lieuId, evenementId }: { lieuId: number; eveneme
 
   return (
     <div className="space-y-4">
-      {r && (
+      {r && !estBooth && (
         <p className="text-sm text-ink-2">
           <span className="font-semibold tabular text-ink">{nombre(total)}</span> {total > 1 ? "médias reçus" : "média reçu"}
           {evenementId && " pour cet événement"}
@@ -132,20 +137,31 @@ export function GalerieMedias({ lieuId, evenementId }: { lieuId: number; eveneme
                   {libelleEvenement(e)} ({e.total})
                 </option>
               ))}
+              {r?.booth && r.booth.length > 0 && (
+                <optgroup label="Événements booth (photos chez Booth)">
+                  {r.booth.map((b) => (
+                    <option key={b.id} value={`booth:${b.id}`}>
+                      {libelleCreneauBooth(b)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
         )}
-        <label className="block w-48">
-          <span className="etiquette">Type</span>
-          <select id="galerie-type" className="champ" value={type} onChange={(e) => changer(setType)(e.target.value)}>
-            <option value="">Tous</option>
-            {r?.parType.map((t) => (
-              <option key={t.type} value={t.type}>
-                {libelleTypeMedia(t.type)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!estBooth && (
+          <label className="block w-48">
+            <span className="etiquette">Type</span>
+            <select id="galerie-type" className="champ" value={type} onChange={(e) => changer(setType)(e.target.value)}>
+              <option value="">Tous</option>
+              {r?.parType.map((t) => (
+                <option key={t.type} value={t.type}>
+                  {libelleTypeMedia(t.type)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="block w-48">
           <span className="etiquette">Du</span>
           <input type="date" className="champ" value={du} onChange={(e) => changer(setDu)(e.target.value)} />
@@ -154,26 +170,41 @@ export function GalerieMedias({ lieuId, evenementId }: { lieuId: number; eveneme
           <span className="etiquette">Au</span>
           <input type="date" className="champ" value={au} onChange={(e) => changer(setAu)(e.target.value)} />
         </label>
-        <label className="block w-48">
-          <span className="etiquette">Ventes</span>
-          <select id="galerie-vente" className="champ" value={vente} onChange={(e) => changer(setVente)(e.target.value)}>
-            <option value="">Toutes les séances</option>
-            <option value="payee">Séances payées</option>
-            <option value="sans">Sans vente</option>
-          </select>
-        </label>
-        <label className="flex items-center gap-2 pb-2 text-sm">
-          <input type="checkbox" checked={tests} onChange={(e) => changer(setTests)(e.target.checked)} />
-          Montrer les séances de test
-        </label>
+        {!estBooth && (
+          <>
+            <label className="block w-48">
+              <span className="etiquette">Ventes</span>
+              <select id="galerie-vente" className="champ" value={vente} onChange={(e) => changer(setVente)(e.target.value)}>
+                <option value="">Toutes les séances</option>
+                <option value="payee">Séances payées</option>
+                <option value="sans">Sans vente</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 pb-2 text-sm">
+              <input type="checkbox" checked={tests} onChange={(e) => changer(setTests)(e.target.checked)} />
+              Montrer les séances de test
+            </label>
+          </>
+        )}
       </div>
 
-      <GrilleMedias
-        liste={liste}
-        page={page}
-        setPage={setPage}
-        vide={total === 0 ? `Aucun média reçu pour ${evenementId ? "cet événement" : "ce lieu"}. Ils arrivent quelques minutes après chaque séance sur la borne.` : "Aucun média ne correspond à ces filtres."}
-      />
+      {estBooth ? (
+        creneauBooth ? (
+          // Nouvelle clé à chaque filtre : la galerie booth repart de la première page
+          <GalerieBooth key={`${creneauBooth.id}|${du}|${au}`} lieuId={lieuId} creneau={creneauBooth} du={du} au={au} />
+        ) : resume.data ? (
+          <Vide>Ce créneau booth n&apos;existe plus.</Vide>
+        ) : (
+          <Chargement />
+        )
+      ) : (
+        <GrilleMedias
+          liste={liste}
+          page={page}
+          setPage={setPage}
+          vide={total === 0 ? `Aucun média reçu pour ${evenementId ? "cet événement" : "ce lieu"}. Ils arrivent quelques minutes après chaque séance sur la borne.` : "Aucun média ne correspond à ces filtres."}
+        />
+      )}
     </div>
   );
 }
