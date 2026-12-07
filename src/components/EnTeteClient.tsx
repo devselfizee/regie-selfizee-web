@@ -7,7 +7,8 @@ import { useMoi } from "@/lib/session";
 /**
  * En-tête des comptes clients de la Régie (realm « regie ») : même apparence que l'en-tête de la plateforme Konitys
  * (HeaderBar chargé en ligne pour les salariés), repris classe pour classe, sans ce qui ne les concerne pas :
- * sélecteur d'apps, recherche, « Créer », tickets, notifications, aide, liens « Mon compte » et « Préférences ».
+ * sélecteur d'apps, recherche, « Créer », tickets, notifications, aide, « Préférences ». « Mon compte » ouvre la page du
+ * compte Keycloak (realm « regie ») : nom, e-mail, mot de passe ; la Régie ne modifie jamais l'identité d'un compte.
  */
 export function EnTeteClient() {
   const moi = useMoi();
@@ -80,6 +81,17 @@ export function EnTeteClient() {
                   </div>
                 )}
                 {keycloak() && (
+                  <div className="border-t border-[var(--k-border)] py-1">
+                    <a
+                      href={keycloak()!.createAccountUrl({ redirectUri: typeof window === "undefined" ? undefined : window.location.href })}
+                      className="flex w-full items-center gap-3 px-4 py-2 text-left text-[13px] text-[var(--k-text)] transition hover:bg-slate-50"
+                    >
+                      <IconeCompte className="h-4 w-4 text-[var(--k-muted)]" />
+                      Mon compte
+                    </a>
+                  </div>
+                )}
+                {keycloak() && (
                   <div className="border-t border-[var(--k-border)] pt-1">
                     <button
                       type="button"
@@ -144,6 +156,15 @@ function IconeSortie({ className }: { className: string }) {
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
       <polyline points="16 17 21 12 16 7" />
       <line x1="21" x2="9" y1="12" y2="12" />
+    </svg>
+  );
+}
+
+function IconeCompte({ className }: { className: string }) {
+  return (
+    <svg {...svg} className={className}>
+      <circle cx="12" cy="8" r="5" />
+      <path d="M20 21a8 8 0 0 0-16 0" />
     </svg>
   );
 }

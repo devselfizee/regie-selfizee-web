@@ -303,7 +303,7 @@ function FormUtilisateur({ u, onFini }: { u: Utilisateur | null; onFini: () => v
 function FormPasserClient({ u, onFini }: { u: Utilisateur; onFini: () => void }) {
   const client = useQueryClient();
   const [entrepriseId, setEntrepriseId] = useState("");
-  const [profilId, setProfilId] = useState("");
+  const [profilIds, setProfilIds] = useState<number[]>([]);
   const entreprises = useQuery({ queryKey: ["entreprises"], queryFn: () => api<{ configure: boolean; entreprises: { id: number; nom: string; actif: boolean }[] }>("/entreprises") });
   const detail = useQuery({
     queryKey: ["entreprise", Number(entrepriseId)],
@@ -311,7 +311,7 @@ function FormPasserClient({ u, onFini }: { u: Utilisateur; onFini: () => void })
     enabled: entrepriseId !== "",
   });
   const convertir = useMutation({
-    mutationFn: () => api(`/utilisateurs/${u.id}/passer-client`, { method: "POST", json: { entrepriseId: Number(entrepriseId), profilId: Number(profilId) } }),
+    mutationFn: () => api(`/utilisateurs/${u.id}/passer-client`, { method: "POST", json: { entrepriseId: Number(entrepriseId), profilIds } }),
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["utilisateurs"] });
       client.invalidateQueries({ queryKey: ["entreprises"] });
@@ -332,21 +332,30 @@ function FormPasserClient({ u, onFini }: { u: Utilisateur; onFini: () => void })
       )}
       <label className="block">
         <span className="etiquette">Entreprise *</span>
-        <select className="champ" required value={entrepriseId} onChange={(e) => { setEntrepriseId(e.target.value); setProfilId(""); }}>
+        <select className="champ" required value={entrepriseId} onChange={(e) => { setEntrepriseId(e.target.value); setProfilIds([]); }}>
           <option value="">—</option>
           {actives.map((e) => <option key={e.id} value={e.id}>{e.nom}</option>)}
         </select>
         <span className="mt-1 block text-xs text-ink-muted">Ses lieux sont rattachés à cette entreprise s&apos;ils n&apos;en ont pas encore. Créez l&apos;entreprise d&apos;abord si besoin (page Entreprises clientes).</span>
       </label>
-      <label className="block">
-        <span className="etiquette">Profil *</span>
-        <select className="champ" required value={profilId} onChange={(e) => setProfilId(e.target.value)} disabled={!detail.data}>
-          <option value="">—</option>
-          {detail.data?.profils.map((p) => <option key={p.id} value={p.id}>{p.libelle}</option>)}
-        </select>
-      </label>
+      <fieldset>
+        <legend className="etiquette">Accès *</legend>
+        <div className="rounded-md border border-line p-2 text-sm">
+          {detail.data?.profils.map((p) => (
+            <label key={p.id} className="flex items-center gap-2 py-1">
+              <input
+                type="checkbox"
+                checked={profilIds.includes(p.id)}
+                onChange={() => setProfilIds((l) => (l.includes(p.id) ? l.filter((x) => x !== p.id) : [...l, p.id]))}
+              />
+              <span>{p.libelle}</span>
+            </label>
+          ))}
+          {!detail.data && <p className="py-1 text-xs text-ink-muted">Choisissez d&apos;abord l&apos;entreprise.</p>}
+        </div>
+      </fieldset>
       {convertir.error && <p role="alert" className="text-sm text-bad">{convertir.error.message}</p>}
-      <button className="bouton" disabled={convertir.isPending || !entrepriseId || !profilId || entreprises.data?.configure === false}>
+      <button className="bouton" disabled={convertir.isPending || !entrepriseId || !profilIds.length || entreprises.data?.configure === false}>
         {convertir.isPending ? "Création…" : "Créer le compte client"}
       </button>
     </form>

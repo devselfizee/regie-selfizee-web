@@ -28,18 +28,20 @@ export interface Moi {
 export interface DiagnosticAcces {
   code: "SANS_PROFIL" | "PROFIL_SANS_ACCES" | "GATEWAY_NON_CONFIGURE" | "JETON_NON_OBTENU" | "LECTURE_ECHOUEE";
   profilId?: number;
+  /** Plusieurs accès cochés */
+  profilIds?: number[];
   nbDroits?: number;
   detail?: string;
 }
 
 /** Explication de l'écran « Accès non accordé » d'un compte client : à qui s'adresser, et le détail technique pour Selfizee */
 export function expliquerDiagnostic(d: DiagnosticAcces | null | undefined): { message: string; technique: string } {
-  const profil = d?.profilId ? `profil n° ${d.profilId}` : "profil";
+  const profil = d?.profilIds?.length ? `profils n° ${d.profilIds.join(", ")}` : d?.profilId ? `profil n° ${d.profilId}` : "profil";
   switch (d?.code) {
     case "SANS_PROFIL":
       return {
-        message: "Aucun profil n'est attribué à votre compte. L'administrateur de votre entreprise ou Selfizee doit en choisir un dans la fiche de votre compte.",
-        technique: "SANS_PROFIL : users.profil_id vide.",
+        message: "Aucun accès n'est coché sur votre compte. L'administrateur de votre entreprise ou Selfizee doit en cocher au moins un dans la fiche de votre compte.",
+        technique: "SANS_PROFIL : users.profil_id et users.profil_ids vides.",
       };
     case "PROFIL_SANS_ACCES":
       return {
