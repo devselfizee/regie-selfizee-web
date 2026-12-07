@@ -23,6 +23,8 @@ import { confirmerPhotos, informerPhotos } from "./dialoguePhotos";
 // 3. Une miniature a les proportions de sa photo. La borne y imprime la même prise de vue : dans une miniature plus
 //    large ou plus haute, elle en coupe une partie (bande couchée du 04/12/2026 : photo presque carrée, miniature
 //    allongée, têtes en bas de case et mentons coupés). Le studio le signale et propose de les ajuster.
+//    Redimensionner une photo redimensionne sa miniature d'autant (suivreTailleDesMiniatures) : elles gardent les
+//    mêmes proportions sans qu'on ait à y penser.
 //
 // Le gabarit courant est posé par l'éditeur (definirGabaritDuStudio), comme la restriction du kit
 // (lib/restrictionStudio.ts).
@@ -345,6 +347,57 @@ export function ajusterMiniatures(canvas: any) {
   canvas.discardActiveObject();
   canvas.requestRenderAll();
   if (deformees.length) canvas.fire("object:modified", { target: deformees[0].miniature, _historyLabel: "Miniatures ajustées aux photos" });
+}
+
+// ── La miniature suit la taille de sa photo ──
+
+/** Taille d'une zone telle qu'elle se voit sur la page, même prise dans une sélection multiple qu'on étire. */
+function tailleVue(z: any): { l: number; h: number } {
+  const [a, b, c, d] = z.calcTransformMatrix();
+  return { l: (z.width || 0) * Math.hypot(a, b), h: (z.height || 0) * Math.hypot(c, d) };
+}
+
+const couchee = (z: any) => z._rotationPhoto === 90 || z._rotationPhoto === 270;
+const aChange = (avant: { l: number; h: number }, apres: { l: number; h: number }) =>
+  Math.abs(apres.l / avant.l - 1) > 0.001 || Math.abs(apres.h / avant.h - 1) > 0.001;
+
+/**
+ * Sur un gabarit à miniatures, redimensionner une photo redimensionne sa miniature dans les mêmes proportions, autour
+ * de son centre (demande du 07/12/2026) : étirée de 20 % en hauteur, la photo a une miniature 20 % plus haute. Une
+ * photo couchée d'un quart de tour a ses côtés inversés par rapport à sa miniature droite : la largeur de sa zone est
+ * la hauteur de la photo.
+ *
+ * Tenu avant chaque dessin du canvas, comme la place des étiquettes : poignées, sélection multiple, champs de taille
+ * du panneau, tout passe par là. La taille de chaque zone est retenue d'un dessin à l'autre ; une photo qui a changé
+ * entraîne sa miniature, sauf si la miniature a changé elle aussi (étirées ensemble dans une sélection, cadre changé
+ * de format) : elle a déjà sa nouvelle taille. Un objet neuf (cadre ouvert, annulation) est seulement retenu.
+ */
+export function suivreTailleDesMiniatures(canvas: any) {
+  const retenues = new WeakMap<object, { l: number; h: number }>();
+  canvas.on("before:render", () => {
+    if (!aDesMiniatures()) return;
+    const toutes = zones(canvas);
+    const vues = new Map<any, { l: number; h: number }>(toutes.map((z) => [z, tailleVue(z)]));
+    const change = (z: any) => {
+      const avant = retenues.get(z);
+      const apres = vues.get(z)!;
+      return avant && avant.l && avant.h && apres.l && apres.h && aChange(avant, apres) ? { fl: apres.l / avant.l, fh: apres.h / avant.h } : null;
+    };
+    for (const photo of toutes.filter((z) => !z._shootCopie && z._shootIndex)) {
+      const facteurs = change(photo);
+      if (!facteurs) continue;
+      for (const m of toutes.filter((z) => z._shootCopie && z._shootIndex === photo._shootIndex)) {
+        if (change(m) || !retenues.has(m) || m.group) continue;
+        const inverses = couchee(photo) !== couchee(m);
+        const centre = m.getCenterPoint();
+        m.set({ scaleX: (m.scaleX || 1) * (inverses ? facteurs.fh : facteurs.fl), scaleY: (m.scaleY || 1) * (inverses ? facteurs.fl : facteurs.fh) });
+        m.setPositionByOrigin(centre, "center", "center");
+        m.setCoords();
+        vues.set(m, tailleVue(m));
+      }
+    }
+    for (const [z, taille] of vues) retenues.set(z, taille);
+  });
 }
 
 /** Remet les miniatures manquantes et retire celles qui n'ont plus de photo (lien « Remettre les miniatures »). */

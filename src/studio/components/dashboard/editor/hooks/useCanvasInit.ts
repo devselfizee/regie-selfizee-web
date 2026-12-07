@@ -20,7 +20,7 @@ import {
   setupAlignmentSnapping,
 } from "../canvas/canvasSnapping";
 import { stabilizeBlobSrc } from "../canvas/canvasUtils";
-import { apresAjoutDePhotos, autoriserAjout, photosAjouteesPar } from "@/studio/regie/photosDuCadre";
+import { apresAjoutDePhotos, autoriserAjout, photosAjouteesPar, suivreTailleDesMiniatures } from "@/studio/regie/photosDuCadre";
 import { observeResize } from "@/studio/lib/observeResize";
 
 const RULER_SIZE = 24;
@@ -166,6 +166,8 @@ export function useCanvasInit(params: any) {
       if (!mounted) { canvas.dispose(); return; }
       fabricRef.current = canvas;
       performance.mark('editor:canvas:created');
+      // Régie (regie/photosDuCadre) : sur la bandelette + carte souvenir, la miniature suit la taille de sa photo
+      suivreTailleDesMiniatures(canvas);
 
       // ── Shoot zones + text guides ──
       // Detect a previous state that came from a catalogue (Selfizee booth)
