@@ -64,9 +64,8 @@ function PhotoSeance({ v }: { v: RecapVente }) {
   }
   return (
     <p className="max-w-xs text-center text-sm text-white/70">
-      {v.photoUuid
-        ? "Photo pas encore reçue de PikCloud (ou purgée) pour cette séance."
-        : "Pas de photo liée à ce paiement : la borne n'a pas envoyé son identifiant PikCloud."}
+      {v.raisonSansPhoto ??
+        (v.photoUuid ? "Photo pas encore reçue de PikCloud (ou purgée) pour cette séance." : "Pas de photo liée à ce paiement : la borne n'a pas envoyé son identifiant PikCloud.")}
     </p>
   );
 }
@@ -145,6 +144,15 @@ export function RecapCommande({ id, onRembourser }: { id: string; onRembourser?:
                     <span className="text-ink-muted"> ({c.remise})</span>
                   </span>
                 ))}
+              </Info>
+            </div>
+          )}
+          {v.pageSouvenir && (
+            <div className="col-span-2">
+              <Info libelle="Page souvenir">
+                <a href={v.pageSouvenir} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+                  Ouvrir la page souvenir ↗
+                </a>
               </Info>
             </div>
           )}

@@ -210,6 +210,8 @@ export interface StatsGlobales {
     borne: string;
     /** Vignette de la séance (medias.view), null sans photo reçue de PikCloud */
     photoUrl: string | null;
+    /** Sans photo : pourquoi (borne qui n'envoie pas ses photos, photo pas encore reçue…) */
+    raisonSansPhoto?: string | null;
   }[];
   /** Réservé admin : commissions des périodes calculées comprises dans la période */
   commissions: { montantCents: number; nbPeriodes: number; nbAValider: number } | null;
@@ -883,6 +885,8 @@ export interface Vente {
   pikcloudUuid: string | null;
   /** Adresse de la photo (null : pas de photo ou adresse des photos non réglée) */
   photoUrl: string | null;
+  /** Sans photo : pourquoi (borne qui n'envoie pas ses photos, photo pas encore reçue…) */
+  raisonSansPhoto?: string | null;
   /** Nom de la carte de test (Paramètres) : vente hors chiffres réels ; null pour une vraie vente */
   carteTest: string | null;
   /** Codes de remise utilisés pour la vente (envoyé avec elle ou utilisé pendant sa séance) */
@@ -925,6 +929,8 @@ export interface RecapVente extends Vente {
   };
   parcours: { debut: string; fin: string; dureeS: number; issue: string; etapes: Record<string, string>; cadre: string | null; photos: number; tirages: number; evenement: string } | null;
   photoUuid: string | null;
+  /** Page souvenir de la séance (QR imprimé) ; null sans média relié ou sans le droit de voir les médias */
+  pageSouvenir?: string | null;
 }
 
 // Fiche événement d'un lieu (config de la borne, CDC page souvenir § 13). Montants en centimes.

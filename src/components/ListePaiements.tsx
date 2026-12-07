@@ -419,7 +419,13 @@ function TableauPaiements({ lignes, ht, onRecap, onRembourser }: { lignes: Vente
                     // eslint-disable-next-line @next/next/no-img-element -- vignette externe (PikCloud)
                     <img src={v.photoUrl} alt="" loading="lazy" className="h-10 w-10 rounded object-cover" />
                   ) : (
-                    <span className="block h-10 w-10 rounded bg-surface-2" aria-hidden />
+                    <span
+                    className="flex h-10 w-10 items-center justify-center rounded bg-surface-2 text-xs text-ink-muted"
+                    title={v.raisonSansPhoto ?? undefined}
+                    aria-label={v.raisonSansPhoto ?? undefined}
+                  >
+                    {v.raisonSansPhoto ? "?" : ""}
+                  </span>
                   )}
                 </td>
                 <td className="px-3 py-2">
