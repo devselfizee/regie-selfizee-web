@@ -21,7 +21,7 @@ import {
   setupAlignmentSnapping,
 } from "../canvas/canvasSnapping";
 import { stabilizeBlobSrc } from "../canvas/canvasUtils";
-import { apresAjoutDePhotos, autoriserAjout, photosAjouteesPar, suivreTailleDesMiniatures } from "@/studio/regie/photosDuCadre";
+import { apresAjoutDePhotos, autoriserAjout, coucherMiniaturesALOuverture, photosAjouteesPar, suivreTailleDesMiniatures } from "@/studio/regie/photosDuCadre";
 import { observeResize } from "@/studio/lib/observeResize";
 
 const RULER_SIZE = 24;
@@ -169,6 +169,8 @@ export function useCanvasInit(params: any) {
       performance.mark('editor:canvas:created');
       // Régie (regie/photosDuCadre) : sur la bandelette + carte souvenir, la miniature suit la taille de sa photo
       suivreTailleDesMiniatures(canvas);
+      // … et sur la bande couchée, les miniatures d'un cadre d'avant sont couchées comme les photos
+      coucherMiniaturesALOuverture(canvas);
 
       // ── Shoot zones + text guides ──
       // Detect a previous state that came from a catalogue (Selfizee booth)

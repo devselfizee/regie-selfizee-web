@@ -28,8 +28,9 @@ import { confirmerPhotos, informerPhotos } from "./dialoguePhotos";
 //
 // 4. Sur la bande couchée, les miniatures sont la bande en petit (décision du 07/12/2026) : couchées comme leurs
 //    photos (`_rotationPhoto`, la borne les tourne aussi) et rangées comme elles sur la page. Le gabarit le dit par
-//    la `rotation` de ses emplacements de miniatures. Un cadre d'avant, aux miniatures droites, est signalé comme
-//    une miniature déformée : le même lien les couche, les range et leur donne leurs proportions.
+//    la `rotation` de ses emplacements de miniatures. Un cadre d'avant, aux miniatures droites, les voit couchées
+//    et rangées dès son ouverture (coucherMiniaturesALOuverture) : le format décide, pas un clic ; leur numéro est
+//    alors écrit couché lui aussi. Leurs proportions restent proposées par le lien « Ajuster les miniatures ».
 //
 // Le gabarit courant est posé par l'éditeur (definirGabaritDuStudio), comme la restriction du kit
 // (lib/restrictionStudio.ts).
@@ -364,6 +365,42 @@ function rangerCommeLesPhotos(canvas: any) {
 }
 
 /**
+ * Bande couchée : chaque miniature restée droite prend le quart de tour de sa photo (la borne la tournera), puis
+ * les miniatures se rangent comme les photos. Rien ne bouge ni ne change de taille. Rend les miniatures tournées.
+ */
+function coucherMiniatures(canvas: any): any[] {
+  const aTourner = miniaturesDeformees(canvas).filter((d) => d.rotation !== (d.miniature._rotationPhoto || 0));
+  for (const { miniature: m, rotation } of aTourner) {
+    if (rotation) m._rotationPhoto = rotation;
+    else delete m._rotationPhoto;
+  }
+  if (aTourner.length) rangerCommeLesPhotos(canvas);
+  return aTourner.map((d) => d.miniature);
+}
+
+/**
+ * Sur la bande couchée, les copies sont couchées parce que le format l'est (retour du 08/12/2026 : les « #1 » à
+ * « #4 » de droite doivent être couchés dès que le format est couché, sans rien avoir à cliquer). Un cadre d'avant,
+ * aux miniatures droites, est donc mis d'accord au premier dessin où il est chargé : miniatures couchées et rangées
+ * comme les photos, numéros écrits couchés (suivreEtiquettesDesZones). Une seule fois par canvas, avec une entrée
+ * d'historique : le cadre est à enregistrer, et annuler rend les miniatures droites sans qu'elles se recouchent.
+ */
+export function coucherMiniaturesALOuverture(canvas: any) {
+  let fait = false;
+  canvas.on("before:render", () => {
+    if (fait || !miniaturesCommeLesPhotos()) return;
+    const tournees = coucherMiniatures(canvas);
+    if (!tournees.length) return;
+    fait = true;
+    // Après ce dessin : les étiquettes ont pu être placées avant, et l'historique ne s'écrit pas en plein dessin
+    setTimeout(() => {
+      canvas.requestRenderAll();
+      canvas.fire("object:modified", { target: tournees[0], _historyLabel: "Miniatures couchées comme les photos" });
+    }, 0);
+  });
+}
+
+/**
  * Met chaque miniature d'accord avec sa photo (lien « Ajuster les miniatures aux photos », ou « Coucher les
  * miniatures comme les photos »).
  *  1. Bande couchée : une miniature restée droite prend le quart de tour de sa photo (la borne la tournera), et les
@@ -373,12 +410,7 @@ function rangerCommeLesPhotos(canvas: any) {
  */
 export function ajusterMiniatures(canvas: any) {
   const avant = miniaturesDeformees(canvas);
-  const aTourner = avant.filter((d) => d.rotation !== (d.miniature._rotationPhoto || 0));
-  for (const { miniature: m, rotation } of aTourner) {
-    if (rotation) m._rotationPhoto = rotation;
-    else delete m._rotationPhoto;
-  }
-  if (aTourner.length) rangerCommeLesPhotos(canvas);
+  const aTourner = coucherMiniatures(canvas);
   // Proportions revues après coup : tournée ou rangée ailleurs, une miniature n'a plus la même photo à suivre
   for (const { miniature: m, voulues } of miniaturesDeformees(canvas)) {
     const centre = m.getCenterPoint();
