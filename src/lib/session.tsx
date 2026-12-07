@@ -28,18 +28,20 @@ export interface Moi {
 export interface DiagnosticAcces {
   code: "SANS_PROFIL" | "PROFIL_SANS_ACCES" | "GATEWAY_NON_CONFIGURE" | "JETON_NON_OBTENU" | "LECTURE_ECHOUEE";
   profilId?: number;
+  /** Plusieurs accès cochés */
+  profilIds?: number[];
   nbDroits?: number;
   detail?: string;
 }
 
 /** Explication de l'écran « Accès non accordé » d'un compte client : à qui s'adresser, et le détail technique pour Selfizee */
 export function expliquerDiagnostic(d: DiagnosticAcces | null | undefined): { message: string; technique: string } {
-  const profil = d?.profilId ? `profil n° ${d.profilId}` : "profil";
+  const profil = d?.profilIds?.length ? `profils n° ${d.profilIds.join(", ")}` : d?.profilId ? `profil n° ${d.profilId}` : "profil";
   switch (d?.code) {
     case "SANS_PROFIL":
       return {
-        message: "Aucun profil n'est attribué à votre compte. L'administrateur de votre entreprise ou Selfizee doit en choisir un dans la fiche de votre compte.",
-        technique: "SANS_PROFIL : users.profil_id vide.",
+        message: "Aucun accès n'est coché sur votre compte. L'administrateur de votre entreprise ou Selfizee doit en cocher au moins un dans la fiche de votre compte.",
+        technique: "SANS_PROFIL : users.profil_id et users.profil_ids vides.",
       };
     case "PROFIL_SANS_ACCES":
       return {
@@ -47,15 +49,15 @@ export function expliquerDiagnostic(d: DiagnosticAcces | null | undefined): { me
         technique: `PROFIL_SANS_ACCES : le ${profil} n'accorde pas la clé app.access (${d.nbDroits ?? 0} droit(s) « regie » lu(s)).${d.detail ? ` ${d.detail}.` : ""} Les droits sont gardés 5 min en cache.`,
       };
     case "GATEWAY_NON_CONFIGURE":
-      return { message: "La Régie n'est pas reliée à la plateforme Konitys. Contactez Selfizee.", technique: "GATEWAY_NON_CONFIGURE : KONITYS_GATEWAY_URL absent sur l'API." };
+      return { message: "Votre espace client n'est pas encore relié au service des droits Selfizee. Contactez Selfizee.", technique: "GATEWAY_NON_CONFIGURE : adresse du gateway absente sur l'API." };
     case "JETON_NON_OBTENU":
       return {
         message: "La Régie n'a pas pu lire les droits de votre profil. Contactez Selfizee.",
-        technique: `JETON_NON_OBTENU : compte de service regie-droits (KONITYS_DROITS_CLIENT_ID / _SECRET, realm konitys) : ${d.detail ?? "jeton refusé"}.`,
+        technique: `JETON_NON_OBTENU : compte de service regie-droits (identifiants du realm des salariés) : ${d.detail ?? "jeton refusé"}.`,
       };
     case "LECTURE_ECHOUEE":
       return {
-        message: "La plateforme Konitys n'a pas répondu à la Régie. Réessayez dans quelques minutes, puis contactez Selfizee.",
+        message: "Le service des droits Selfizee n'a pas répondu. Réessayez dans quelques minutes, puis contactez Selfizee.",
         technique: `LECTURE_ECHOUEE : lecture du ${profil} sur le gateway (/api/permissions/profiles/:id/permissions) : ${d.detail ?? "erreur"}.`,
       };
     default:

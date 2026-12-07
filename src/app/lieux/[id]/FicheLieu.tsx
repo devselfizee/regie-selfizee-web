@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { api, ErreurApi, qs, type LieuFiche, type ResumeMedias, type StatsLieu } from "@/lib/api";
+import { api, ErreurApi, qs, type LieuFiche, type StatsLieu } from "@/lib/api";
 import { MenuExport } from "@/components/BoutonExport";
 import { Gate, useDroits } from "@/lib/perms";
+import { estCompteClient } from "@/lib/auth";
 import { date, dateHeure, JOURS_SEMAINE, nombre, parametreUrl, telephoneLisible } from "@/lib/format";
 import { FiltresPage, granulariteAuto, useFiltresPage } from "@/components/FiltresPage";
 import { GraphiqueCA } from "@/components/GraphiqueCA";
@@ -34,6 +35,8 @@ export function FicheLieu({ id, ongletInitial }: { id: number; ongletInitial?: s
   // Droits Konitys (Admin Panel) : onglets et boutons
   const a = useDroits();
   const voitVentesRole = a("ventes.view");
+  // Compte client (realm « regie ») : la fiche du lieu (Informations) est pour Selfizee seulement (retour de Seb du 05/12)
+  const client = estCompteClient();
   // Période comme sur le tableau de bord, sur la ligne du titre (retour de Sébastien du 13/11)
   const periode = useFiltresPage("30j");
   const [ht, setHt] = usePreferenceHt();
@@ -56,13 +59,6 @@ export function FicheLieu({ id, ongletInitial }: { id: number; ongletInitial?: s
     enabled: a("alertes.ventes_view") || a("alertes.techniques_view"),
   });
 
-  // Onglet Photos : seulement si le lieu a des photos (retour du 13/11) ; même requête que la galerie, partagée
-  const photos = useQuery({
-    queryKey: ["medias-resume", id],
-    queryFn: () => api<ResumeMedias>(`/lieux/${id}/medias/resume`),
-    enabled: a("medias.view") && !!lieu.data && lieu.data.statut !== "PROSPECT",
-  });
-
   // Lieu supprimé, inexistant, ou hors des lieux de la personne connectée : l'API répond 404 sans dire lequel
   if (lieu.error instanceof ErreurApi && lieu.error.status === 404) {
     return (
@@ -80,8 +76,9 @@ export function FicheLieu({ id, ongletInitial }: { id: number; ongletInitial?: s
   const prospect = l.statut === "PROSPECT";
   const voitVentes = voitVentesRole && !prospect;
   const voitCommissions = a("commissions.view");
-  const ongletsVisibles = ONGLETS.filter((o) => (o.cle === "stats" ? voitVentes || prospect : o.cle === "comportement" ? voitVentes : o.cle === "ventes" ? voitVentes && a("paiements.view") : o.cle === "commissions" ? voitCommissions : o.cle === "suivi" ? a("suivi.view") : o.cle === "configuration" ? a("evenements.view") : o.cle === "photos" ? !prospect && a("medias.view") && (photos.data?.total ?? 0) > 0 : o.cle === "souvenir" ? !prospect && a("souvenir.contacts_view") : o.cle === "codes" ? !prospect && a("codes_remise.view") : true));
-  const ongletActif = ongletsVisibles.some((o) => o.cle === onglet) ? onglet : ongletsVisibles[0].cle;
+  const ongletsVisibles = ONGLETS.filter((o) => (o.cle === "stats" ? voitVentes || prospect : o.cle === "comportement" ? voitVentes : o.cle === "ventes" ? voitVentes && a("paiements.view") : o.cle === "commissions" ? voitCommissions : o.cle === "suivi" ? a("suivi.view") : o.cle === "configuration" ? a("evenements.view") : o.cle === "photos" ? !prospect && a("medias.view") : o.cle === "souvenir" ? !prospect && a("souvenir.contacts_view") : o.cle === "codes" ? !prospect && a("codes_remise.view") : o.cle === "infos" ? !client : true));
+  // Compte client sans aucun onglet permis (aucun accès coché qui concerne un lieu) : rien que le titre
+  const ongletActif: Onglet | null = ongletsVisibles.some((o) => o.cle === onglet) ? onglet : (ongletsVisibles[0]?.cle ?? null);
 
   return (
     <>
@@ -350,7 +347,7 @@ const ONGLETS: { cle: Onglet; libelle: string }[] = [
   { cle: "infos", libelle: "Informations" },
   // La borne du lieu : infos et tarif repris par chaque événement, puis les événements
   { cle: "configuration", libelle: "Configuration" },
-  // Toutes les galeries du lieu (tous ses événements), retour du 13/11
+  // Toutes les galeries du lieu (tous ses événements), retour du 13/11 ; toujours affiché depuis le 04/12/2026, même sans photo
   { cle: "photos", libelle: "Photos" },
   { cle: "suivi", libelle: "Suivi" },
   { cle: "commissions", libelle: "Commissions" },

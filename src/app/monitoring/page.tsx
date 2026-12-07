@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import type { EtatAppareil } from "@/components/ConnexionMqtt";
 import { dateHeure, depuis, euros, nombre, prochainement } from "@/lib/format";
-import { PageGuard } from "@/lib/perms";
+import { PageGuard, usePerm } from "@/lib/perms";
 import { Badge, Chargement, EnTete, Erreur, Section } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { libelleErreurBorne } from "@/lib/erreursBorne";
@@ -29,8 +32,31 @@ export default function PageMonitoring() {
   );
 }
 
+/** État MQTT de chaque borne (agent, sinon appli) : pastille discrète, rien si MQTT n'est pas en service (document de Sébastien du 30/11/2026) */
+type EtatMqttBorne = { enLigne: boolean; recuLe: string | null };
+function useEtatsMqtt(): Map<number, EtatMqttBorne> {
+  // Sans le droit, pas de requête (un 403 ferait un ticket)
+  const peutVoir = usePerm("supervision.view");
+  const { data } = useQuery({
+    enabled: peutVoir,
+    queryKey: ["mqtt", "etats"],
+    queryFn: () => api<{ actif: boolean; etats: EtatAppareil[] }>("/mqtt/etats"),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+  const m = new Map<number, EtatMqttBorne>();
+  for (const e of data?.etats ?? []) {
+    if (e.borneId === null || (e.type !== "AGENT" && e.type !== "BORNE")) continue;
+    // L'agent prime : il reste joignable quand l'appli est tombée
+    if (m.has(e.borneId) && e.type !== "AGENT") continue;
+    m.set(e.borneId, { enLigne: e.enLigne, recuLe: e.etatRecuLe });
+  }
+  return m;
+}
+
 function Monitoring() {
   const { data, error, isPending, isFetching } = useSupervision();
+  const mqtt = useEtatsMqtt();
   const [detail, setDetail] = useState<BorneSupervisee | null>(null);
   const [parc, setParc] = useState("SELFIZEE");
   // Blocs repliés (retour de Sébastien : il y en aura beaucoup) ; « Éteintes, lieu fermé » replié par défaut, mémorisé
@@ -111,7 +137,7 @@ function Monitoring() {
               {replie ? (
                 <p className="text-sm text-ink-2">{bloc.replie ?? `${bloc.bornes.length} borne${bloc.bornes.length > 1 ? "s" : ""}, masquée${bloc.bornes.length > 1 ? "s" : ""}.`}</p>
               ) : bloc.bornes.length ? (
-                <Tableau bornes={bloc.bornes} onDetail={setDetail} finJournee={finJournee} />
+                <Tableau bornes={bloc.bornes} onDetail={setDetail} finJournee={finJournee} mqtt={mqtt} />
               ) : (
                 <p className="text-sm text-ink-2">{bloc.vide}</p>
               )}
@@ -141,7 +167,7 @@ const Point = ({ ok }: { ok: boolean | null }) => (
   <span className={`inline-block h-2 w-2 rounded-full ${ok === null ? "bg-ink-muted" : ok ? "bg-good" : "bg-bad"}`} aria-hidden />
 );
 
-function Tableau({ bornes, onDetail, finJournee }: { bornes: BorneSupervisee[]; onDetail: (b: BorneSupervisee) => void; finJournee: number }) {
+function Tableau({ bornes, onDetail, finJournee, mqtt }: { bornes: BorneSupervisee[]; onDetail: (b: BorneSupervisee) => void; finJournee: number; mqtt: Map<number, EtatMqttBorne> }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -184,7 +210,14 @@ function Tableau({ bornes, onDetail, finJournee }: { bornes: BorneSupervisee[]; 
               <td className="py-2 pr-3">{depuis(b.derniereVente)}</td>
               <td className={`py-2 pr-3 text-right ${tonPapier(b.papier?.restant)}`}>{b.papier ? nombre(b.papier.restant) : "—"}</td>
               <td className="py-2 pr-3">{b.dernierePhoto ? depuis(b.dernierePhoto) : "—"}</td>
-              <td className="py-2 pr-3">{depuis(b.dernierPing)}</td>
+              <td className="py-2 pr-3">
+                {depuis(b.dernierPing)}
+                {mqtt.has(b.borneId) && (
+                  <span className={`block text-xs ${mqtt.get(b.borneId)!.enLigne ? "text-ink-muted" : "text-bad"}`} title={`Connexion MQTT, état reçu ${depuis(mqtt.get(b.borneId)!.recuLe)}`}>
+                    MQTT {mqtt.get(b.borneId)!.enLigne ? "en ligne" : "hors ligne"}
+                  </span>
+                )}
+              </td>
               <td className="py-2 pr-3">
                 <span className="inline-flex items-center gap-1.5"><Point ok={b.terminalOk} /> {b.terminalOk === null ? "—" : b.terminalOk ? "Prêt" : "En erreur"}</span>
               </td>

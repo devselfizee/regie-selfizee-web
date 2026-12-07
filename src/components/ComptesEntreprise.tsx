@@ -17,6 +17,8 @@ export interface CompteClient {
   prenom: string;
   isActive: boolean;
   profilId: number | null;
+  /** Accès cochés : profils de l'Admin Panel */
+  profilIds: number[];
   /** Lieux cochés ; aucun = tous les lieux de l'entreprise */
   lieuIds: number[];
   invitationEnvoyeeLe: string | null;
@@ -30,7 +32,7 @@ export interface DonneesComptes {
 
 /**
  * `base` : préfixe des routes de l'API (« /entreprises/12 » ou « /mon-entreprise ») ; `cle` : la requête à rafraîchir ;
- * `moiId` : le compte connecté (client admin), qui ne peut ni se désactiver ni changer son profil.
+ * `moiId` : le compte connecté (client admin), qui ne peut ni se désactiver ni changer ses accès.
  */
 export function ComptesEntreprise({ base, cle, donnees, moiId, peutGerer }: { base: string; cle: unknown[]; donnees: DonneesComptes; moiId?: number; peutGerer: boolean }) {
   const client = useQueryClient();
@@ -44,7 +46,11 @@ export function ComptesEntreprise({ base, cle, donnees, moiId, peutGerer }: { ba
     mutationFn: (c: CompteClient) => api(`${base}/comptes/${c.id}/invitation`, { method: "POST" }),
     onSuccess: rafraichir,
   });
-  const profil = (id: number | null) => donnees.profils.find((p) => p.id === id)?.libelle ?? (id ? `Profil n° ${id}` : "—");
+  const profil = (id: number) => donnees.profils.find((p) => p.id === id)?.libelle ?? `Profil n° ${id}`;
+  const accesDe = (c: CompteClient) => {
+    const ids = c.profilIds.length ? c.profilIds : c.profilId ? [c.profilId] : [];
+    return ids.length ? ids.map(profil).join(" · ") : "—";
+  };
   const lieuxDe = (c: CompteClient) =>
     c.lieuIds.length ? c.lieuIds.map((id) => donnees.lieux.find((l) => l.id === id)?.enseigne ?? `Lieu n° ${id}`).join(", ") : "Tous les lieux de l'entreprise";
 
@@ -70,7 +76,7 @@ export function ComptesEntreprise({ base, cle, donnees, moiId, peutGerer }: { ba
             <thead className="text-left text-xs text-ink-2">
               <tr>
                 <th className="px-3 py-2 font-medium">Personne</th>
-                <th className="px-3 py-2 font-medium">Profil</th>
+                <th className="px-3 py-2 font-medium">Accès</th>
                 <th className="px-3 py-2 font-medium">Lieux visibles</th>
                 <th className="px-3 py-2 font-medium">Statut</th>
                 {peutGerer && <th className="px-3 py-2" />}
@@ -83,7 +89,7 @@ export function ComptesEntreprise({ base, cle, donnees, moiId, peutGerer }: { ba
                     <div className="font-medium">{[c.prenom, c.nom].filter(Boolean).join(" ")}{c.id === moiId && <span className="ml-1 text-xs text-ink-muted">(vous)</span>}</div>
                     <div className="text-xs text-ink-2">{c.email}</div>
                   </td>
-                  <td className="px-3 py-2">{profil(c.profilId)}</td>
+                  <td className="max-w-xs px-3 py-2 text-xs">{accesDe(c)}</td>
                   <td className="max-w-xs px-3 py-2 text-xs text-ink-2">{lieuxDe(c)}</td>
                   <td className="px-3 py-2">
                     {c.isActive ? <Badge ton="ok">Actif</Badge> : <Badge ton="neutre">Désactivé</Badge>}
@@ -133,21 +139,22 @@ function FormCompte({ base, compte, donnees, soiMeme, onFini }: { base: string; 
     email: "",
     prenom: "",
     nom: "",
-    profilId: String(compte?.profilId ?? donnees.profils[0]?.id ?? ""),
+    profilIds: new Set<number>(compte ? (compte.profilIds.length ? compte.profilIds : compte.profilId ? [compte.profilId] : []) : []),
     lieuIds: new Set<number>(compte?.lieuIds ?? []),
   });
-  const basculerLieu = (id: number) =>
+  const basculer = (champ: "lieuIds" | "profilIds", id: number) =>
     setF((f) => {
-      const lieuIds = new Set(f.lieuIds);
-      if (lieuIds.has(id)) lieuIds.delete(id);
-      else lieuIds.add(id);
-      return { ...f, lieuIds };
+      const s = new Set(f[champ]);
+      if (s.has(id)) s.delete(id);
+      else s.add(id);
+      return { ...f, [champ]: s };
     });
   const enregistrer = useMutation({
     mutationFn: () => {
       const lieuIds = [...f.lieuIds];
-      if (compte) return api(`${base}/comptes/${compte.id}`, { method: "PATCH", json: soiMeme ? { lieuIds } : { lieuIds, profilId: Number(f.profilId) } });
-      return api(`${base}/comptes`, { method: "POST", json: { email: f.email, prenom: f.prenom, nom: f.nom, profilId: Number(f.profilId), lieuIds } });
+      const profilIds = [...f.profilIds];
+      if (compte) return api(`${base}/comptes/${compte.id}`, { method: "PATCH", json: soiMeme ? { lieuIds } : { lieuIds, profilIds } });
+      return api(`${base}/comptes`, { method: "POST", json: { email: f.email, prenom: f.prenom, nom: f.nom, profilIds, lieuIds } });
     },
     onSuccess: onFini,
   });
@@ -179,19 +186,26 @@ function FormCompte({ base, compte, donnees, soiMeme, onFini }: { base: string; 
           </label>
         </>
       )}
-      <label className="block">
-        <span className="etiquette">Profil *</span>
-        <select className="champ" required disabled={soiMeme} value={f.profilId} onChange={(e) => setF({ ...f, profilId: e.target.value })}>
-          {donnees.profils.map((p) => <option key={p.id} value={p.id}>{p.libelle}</option>)}
-        </select>
-        <span className="mt-1 block text-xs text-ink-muted">{soiMeme ? "Vous ne pouvez pas changer votre propre profil." : "Ce que la personne peut voir et faire (défini par Selfizee)."}</span>
-      </label>
+      <fieldset>
+        <legend className="etiquette">Accès *</legend>
+        <div className="rounded-md border border-line p-2 text-sm">
+          {donnees.profils.map((p) => (
+            <label key={p.id} className="flex items-center gap-2 py-1">
+              <input type="checkbox" disabled={soiMeme} checked={f.profilIds.has(p.id)} onChange={() => basculer("profilIds", p.id)} />
+              <span>{p.libelle}</span>
+            </label>
+          ))}
+        </div>
+        <span className="mt-1 block text-xs text-ink-muted">
+          {soiMeme ? "Vous ne pouvez pas changer vos propres accès." : "Cochez ce que la personne peut voir (stats, configuration, commissions, photos…) : chaque case est définie par Selfizee."}
+        </span>
+      </fieldset>
       <div>
         <span className="etiquette">Lieux visibles</span>
         <div className="max-h-56 overflow-y-auto rounded-md border border-line p-2 text-sm">
           {donnees.lieux.map((l) => (
             <label key={l.id} className="flex items-center gap-2 py-1">
-              <input type="checkbox" checked={f.lieuIds.has(l.id)} onChange={() => basculerLieu(l.id)} />
+              <input type="checkbox" checked={f.lieuIds.has(l.id)} onChange={() => basculer("lieuIds", l.id)} />
               <span>{l.enseigne}</span>
               {l.ville && <span className="text-xs text-ink-muted">{l.ville}</span>}
             </label>
@@ -201,7 +215,7 @@ function FormCompte({ base, compte, donnees, soiMeme, onFini }: { base: string; 
         <span className="mt-1 block text-xs text-ink-muted">Aucun coché : tous les lieux de l&apos;entreprise, y compris ceux ajoutés plus tard.</span>
       </div>
       {enregistrer.error && <p role="alert" className="text-sm text-bad">{enregistrer.error.message}</p>}
-      <button className="bouton" disabled={enregistrer.isPending}>{compte ? "Enregistrer" : enregistrer.isPending ? "Invitation…" : "Inviter"}</button>
+      <button className="bouton" disabled={enregistrer.isPending || (!soiMeme && !f.profilIds.size)}>{compte ? "Enregistrer" : enregistrer.isPending ? "Invitation…" : "Inviter"}</button>
     </form>
   );
 }

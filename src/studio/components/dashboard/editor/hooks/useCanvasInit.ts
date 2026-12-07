@@ -8,6 +8,7 @@ import {
   createCanvas,
   createShootZones,
   createTextGuides,
+  poserEtiquette,
   reapplyCustomProps,
   restoreCanvasState,
 } from "../canvas/canvasSetup";
@@ -20,6 +21,7 @@ import {
   setupAlignmentSnapping,
 } from "../canvas/canvasSnapping";
 import { stabilizeBlobSrc } from "../canvas/canvasUtils";
+import { apresAjoutDePhotos, autoriserAjout, coucherMiniaturesALOuverture, photosAjouteesPar, suivreTailleDesMiniatures } from "@/studio/regie/photosDuCadre";
 import { observeResize } from "@/studio/lib/observeResize";
 
 const RULER_SIZE = 24;
@@ -165,6 +167,10 @@ export function useCanvasInit(params: any) {
       if (!mounted) { canvas.dispose(); return; }
       fabricRef.current = canvas;
       performance.mark('editor:canvas:created');
+      // Régie (regie/photosDuCadre) : sur la bandelette + carte souvenir, la miniature suit la taille de sa photo
+      suivreTailleDesMiniatures(canvas);
+      // … et sur la bande couchée, les miniatures d'un cadre d'avant sont couchées comme les photos
+      coucherMiniaturesALOuverture(canvas);
 
       // ── Shoot zones + text guides ──
       // Detect a previous state that came from a catalogue (Selfizee booth)
@@ -441,7 +447,10 @@ export function useCanvasInit(params: any) {
           const movedX = (t.left || 0) - altDragStartLeft;
           const movedY = (t.top  || 0) - altDragStartTop;
           // Only if moved significantly (real drag, not click)
-          if (movedX * movedX + movedY * movedY > 36) {
+          // Régie (regie/photosDuCadre) : 4 photos au plus ; sur un gabarit à miniatures, photo et miniature vont
+          // ensemble. Refusé : l'objet est simplement déplacé, sans copie laissée derrière.
+          const nouvellesPhotos = photosAjouteesPar(t._objects ?? [t]);
+          if (movedX * movedX + movedY * movedY > 36 && (await autoriserAjout(canvas, nouvellesPhotos))) {
             stabilizeBlobSrc(t);
             const cloned = await t.clone();
             cloned.set({ left: altDragStartLeft, top: altDragStartTop });
@@ -455,6 +464,7 @@ export function useCanvasInit(params: any) {
             // object:modified, producing a single history entry for the
             // alt-drag clone operation.
             canvas.add(cloned);
+            if (nouvellesPhotos) await apresAjoutDePhotos(canvas);
             canvas.setActiveObject(t);
             canvas.requestRenderAll();
             // Explicit history save with a clear label so the alt-drag
@@ -530,10 +540,7 @@ export function useCanvasInit(params: any) {
           target.dirty = true;
           target.setCoords();
         }
-        if (target._shootLabel) {
-          target._shootLabel.set({ left: (target.left || 0) + 8, top: (target.top || 0) + 6 });
-          target._shootLabel.setCoords();
-        }
+        poserEtiquette(target);
         canvas.requestRenderAll();
       });
 

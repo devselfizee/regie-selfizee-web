@@ -52,7 +52,7 @@ const LIBELLES_ACCUEIL: Record<Lieu["illustrationsAccueil"], string> = {
   photos: "photos dédiées",
 };
 // Thèmes de l'interface de la borne (uiKit) : les autres viendront quand la borne saura les afficher
-const THEMES: Record<ReglagesEvenement["theme"], string> = { nightlife: "Nightlife" };
+const THEMES: Record<ReglagesEvenement["theme"], string> = { nightlife: "Nightlife", cabine: "Cabine" };
 
 /**
  * Thème de la borne et photos d'exemple des cadres. Replié par défaut sur un résumé (le plus souvent, on

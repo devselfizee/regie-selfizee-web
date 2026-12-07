@@ -8,8 +8,9 @@ import { BoutonExport } from "./BoutonExport";
 import { Badge, Chargement, Erreur, Section, Vide } from "./Etat";
 
 // Onglet « Page souvenir » de la fiche lieu (CDC page souvenir § 9.1) : ce que les invités font de la page de leur
-// QR (scans, inscriptions, opt-ins, carte à gratter) et les contacts qui ont accepté les bons plans du lieu.
-// Seuls ces contacts opt-in lieu sont montrés et exportés ; l'opt-in Selfizee reste à Selfizee.
+// QR (scans, inscriptions, opt-ins, carte à gratter) et les contacts opt-in, avec leurs deux cases (retour du 04/12).
+// Les opt-in Selfizee seuls ne viennent que pour Selfizee (droit souvenir.contacts_selfizee_view, décidé par l'API) :
+// le lieu ne voit que ses opt-in lieu.
 
 type Lot = "free" | "pct50" | "pct30" | "none";
 interface Resume {
@@ -26,8 +27,26 @@ interface Resume {
 }
 interface Contacts {
   total: number;
-  contacts: { id: string; email: string; prenom: string | null; date: string; codeEvent: string; evenement: string | null; photoUuid: string; texteAccepte: string }[];
+  /** Vrai si la liste comprend les opt-in Selfizee (droit Selfizee) : colonne « Selfizee » affichée */
+  avecSelfizee?: boolean;
+  contacts: {
+    id: string;
+    email: string;
+    prenom: string | null;
+    telephone?: string | null;
+    optinLieu?: boolean;
+    optinSelfizee?: boolean;
+    date: string;
+    codeEvent: string;
+    evenement: string | null;
+    photoUuid: string;
+    texteAccepte: string;
+  }[];
 }
+
+/** Case cochée ou non, lisible d'un coup d'œil */
+const Coche = ({ oui }: { oui: boolean | undefined }) =>
+  oui ? <Badge ton="ok">Oui</Badge> : <span className="text-ink-muted" aria-label="Non">—</span>;
 
 const PERIODES = { "30": "30 derniers jours", "90": "90 derniers jours", tout: "Depuis le début" } as const;
 type Periode = keyof typeof PERIODES;
@@ -111,12 +130,19 @@ export function PageSouvenirLieu({ lieuId }: { lieuId: number }) {
       </Section>
 
       <Section
-        titre={`Contacts opt-in lieu${contacts.data ? ` (${nombre(contacts.data.total)})` : ""}`}
+        titre={`Contacts opt-in${contacts.data ? ` (${nombre(contacts.data.total)})` : ""}`}
         actions={contacts.data && contacts.data.total > 0 ? <BoutonExport chemin={`/lieux/${lieuId}/souvenir/contacts.csv${requete}`}>Exporter en CSV</BoutonExport> : undefined}
       >
         <p className="mb-3 text-sm text-ink-2">
-          Les invités qui ont coché « Les bons plans de ce lieu » sur la page de leur photo. Les autres inscrits n&apos;apparaissent pas : leur e-mail ne sert
-          qu&apos;à leur envoyer leurs photos.
+          {contacts.data?.avecSelfizee ? (
+            <>
+              Les invités qui ont coché « Les bons plans du lieu », « Les nouveautés Selfizee », ou les deux, sur la page de leur photo. Ceux qui
+              n&apos;ont coché que Selfizee n&apos;ont rien accepté du lieu : ne les lui transmettez pas.
+            </>
+          ) : (
+            <>Les invités qui ont coché « Les bons plans du lieu » sur la page de leur photo.</>
+          )}{" "}
+          Les autres inscrits n&apos;apparaissent pas : leur e-mail ne sert qu&apos;à leur envoyer leur photo.
         </p>
         {contacts.error ? (
           <Erreur erreur={contacts.error} />
@@ -126,11 +152,14 @@ export function PageSouvenirLieu({ lieuId }: { lieuId: number }) {
           <Vide>Aucun contact opt-in sur la période.</Vide>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] text-sm">
+            <table className="w-full min-w-[48rem] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-xs text-ink-2">
                   <th className="px-3 py-2 font-medium">E-mail</th>
-                  <th className="px-3 py-2 font-medium">Prénom</th>
+                  {/* Version 1 de la page : le portable à la place du prénom ; version 2 : le prénom */}
+                  <th className="px-3 py-2 font-medium">Portable · prénom</th>
+                  <th className="px-3 py-2 text-center font-medium">Opt-in lieu</th>
+                  {contacts.data.avecSelfizee && <th className="px-3 py-2 text-center font-medium">Opt-in Selfizee</th>}
                   <th className="px-3 py-2 font-medium">Date</th>
                   <th className="px-3 py-2 font-medium">Événement</th>
                 </tr>
@@ -139,7 +168,26 @@ export function PageSouvenirLieu({ lieuId }: { lieuId: number }) {
                 {contacts.data.contacts.map((c) => (
                   <tr key={c.id} className="border-b border-line last:border-0">
                     <td className="px-3 py-2">{c.email}</td>
-                    <td className="px-3 py-2">{c.prenom ?? <span className="text-ink-muted">—</span>}</td>
+                    <td className="px-3 py-2">
+                      {c.telephone || c.prenom ? (
+                        <>
+                          {c.telephone && <span className="tabular">{c.telephone}</span>}
+                          {c.telephone && c.prenom && " · "}
+                          {c.prenom}
+                        </>
+                      ) : (
+                        <span className="text-ink-muted">—</span>
+                      )}
+                    </td>
+                    {/* Ancienne réponse de l'API sans les cases : la liste ne contenait que des opt-in lieu */}
+                    <td className="px-3 py-2 text-center">
+                      <Coche oui={c.optinLieu ?? true} />
+                    </td>
+                    {contacts.data!.avecSelfizee && (
+                      <td className="px-3 py-2 text-center">
+                        <Coche oui={c.optinSelfizee} />
+                      </td>
+                    )}
                     <td className="px-3 py-2 tabular">{dateHeure(c.date)}</td>
                     <td className="px-3 py-2">
                       {c.evenement ?? "—"} <span className="font-mono text-xs text-ink-muted">{c.codeEvent}</span>

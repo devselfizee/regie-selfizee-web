@@ -5,6 +5,27 @@ import { stabilizeBlobSrc, getCheckerCanvas } from "../canvas/canvasUtils";
 import { CUSTOM_PROPS } from "../types";
 import { renumeroterShoots } from "../canvas/canvasSetup";
 import { useEditorStore } from "../store/editorStore";
+import { apresAjoutDePhotos, autoriserAjout, autoriserSuppression, avecLeurPaire, photosAjouteesPar } from "@/studio/regie/photosDuCadre";
+
+/**
+ * Copier un élément du studio remplace aussi le contenu du presse-papiers du système.
+ *
+ * Au collage (Ctrl+V, useKeyboardShortcuts), une image présente dans le presse-papiers du système passe avant
+ * l'élément copié dans le studio : c'est ce qui permet de coller une capture d'écran ou une image venue d'ailleurs.
+ * Mais le studio ne touchait pas au presse-papiers du système en copiant : une capture d'écran faite AVANT y restait,
+ * et c'est elle qui était collée à la place de la zone photo qu'on venait de copier (retour du 03/12/2026).
+ *
+ * En y déposant un texte à chaque copie, la dernière chose copiée gagne toujours : l'élément du studio si on vient
+ * de le copier, l'image si on l'a copiée après. Pour un texte, c'est son contenu (on peut le coller ailleurs).
+ * Sans accès au presse-papiers (navigateur qui le refuse), rien ne change : l'ancienne règle reste.
+ */
+function annoncerCopieAuSysteme(obj: any) {
+  const texte = typeof obj?.text === "string" && obj.text.trim() ? obj.text : "Élément copié dans le studio";
+  try {
+    void navigator.clipboard?.writeText?.(texte)?.catch(() => { /* refusé : l'ancienne règle reste */ });
+  } catch { /* presse-papiers indisponible */ }
+}
+
 
 /* ═══════════════════════════════════════════════════════════════
    Object manipulation hook — delete, duplicate, copy/paste,
@@ -58,43 +79,49 @@ export function useObjectActions({
     }
     cleanupTools();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const active = canvas.getActiveObjects();
-    if (active?.length) {
+    const selection: any[] = canvas.getActiveObjects();
+    if (selection?.length) {
+      // Régie (regie/photosDuCadre) : sur un gabarit à miniatures, une photo et sa miniature partent ensemble
+      const prevus = avecLeurPaire(canvas, selection);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const shootsToDelete = active.filter((o: any) => o._isShootZone);
-      if (shootsToDelete.length > 0) {
+      if (prevus.some((o: any) => o._isShootZone)) {
+        // Il doit rester au moins une photo (les miniatures n'en sont pas)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const allShoots = canvas.getObjects().filter((o: any) => o._isShootZone);
-        if (allShoots.length - shootsToDelete.length < 1) {
+        const photosRestantes = canvas.getObjects().filter((o: any) => o._isShootZone && !o._shootCopie && !prevus.includes(o));
+        if (photosRestantes.length < 1) {
           setShowShootDeleteAlert(true);
           return;
         }
       }
-      let shootDeleted = false;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      active.forEach((obj: any) => {
-        if (obj.selectable === false) return;
-        if (obj._isShootZone) { shootDeleted = true; if (obj._shootLabel) canvas.remove(obj._shootLabel); }
-        canvas.remove(obj);
-      });
-      // No need to recreate bg when bgImage is deleted — solidBg is always present underneath
-      canvas.discardActiveObject();
-      if (shootDeleted) {
+      // La confirmation (gabarit à miniatures) rend la liste complétée ; ailleurs, la sélection telle quelle
+      void autoriserSuppression(canvas, selection).then((active) => {
+        if (!active) return;
+        let shootDeleted = false;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const remaining = canvas.getObjects().filter((o: any) => o._isShootZone);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        renumeroterShoots(remaining);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        canvas.getObjects().filter((o: any) => o._isShootLabel).forEach((lbl: any) => {
-          if (!remaining.includes(lbl._shootZone)) canvas.remove(lbl);
+        active.forEach((obj: any) => {
+          if (obj.selectable === false) return;
+          if (obj._isShootZone) { shootDeleted = true; if (obj._shootLabel) canvas.remove(obj._shootLabel); }
+          canvas.remove(obj);
         });
-        if (remaining.length === 1 && remaining[0]._shootLabel) {
-          canvas.remove(remaining[0]._shootLabel);
-          remaining[0]._shootLabel = null;
+        // No need to recreate bg when bgImage is deleted — solidBg is always present underneath
+        canvas.discardActiveObject();
+        if (shootDeleted) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const remaining = canvas.getObjects().filter((o: any) => o._isShootZone);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          renumeroterShoots(remaining);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          canvas.getObjects().filter((o: any) => o._isShootLabel).forEach((lbl: any) => {
+            if (!remaining.includes(lbl._shootZone)) canvas.remove(lbl);
+          });
+          if (remaining.length === 1 && remaining[0]._shootLabel) {
+            canvas.remove(remaining[0]._shootLabel);
+            remaining[0]._shootLabel = null;
+          }
         }
-      }
-      canvas.requestRenderAll();
-      setSelectedObj(null);
+        canvas.requestRenderAll();
+        setSelectedObj(null);
+      });
     }
   }, [fabricRef, cleanupTools, setSelectedObj]);
 
@@ -105,6 +132,9 @@ export function useObjectActions({
     // ActiveSelection as one object (which Fabric would re-add as an
     // ActiveSelection child on the canvas and corrupt the scene).
     const isMulti = selectedObj.type === "activeselection" || selectedObj.type === "activeSelection";
+    // Régie (regie/photosDuCadre) : 4 photos au plus ; sur un gabarit à miniatures, photo et miniature vont ensemble
+    const nouvellesPhotos = photosAjouteesPar(isMulti ? (selectedObj._objects as any[]) : [selectedObj]);
+    if (!(await autoriserAjout(canvas, nouvellesPhotos))) return;
     if (isMulti && selectedObj._objects?.length) {
       const fabricMod = await import("fabric");
       const newChildren: any[] = [];
@@ -124,6 +154,7 @@ export function useObjectActions({
         const sel = new fabricMod.ActiveSelection(newChildren, { canvas });
         canvas.setActiveObject(sel);
       }
+      if (nouvellesPhotos) await apresAjoutDePhotos(canvas);
       canvas.requestRenderAll();
       return;
     }
@@ -167,6 +198,7 @@ export function useObjectActions({
         }
       }
     }
+    if (nouvellesPhotos) await apresAjoutDePhotos(canvas);
     canvas.setActiveObject(cloned);
     canvas.requestRenderAll();
   }, [fabricRef, selectedObj]);
@@ -278,6 +310,7 @@ export function useObjectActions({
     const canvas = fabricRef.current;
     if (!canvas || !selectedObj) return;
     pasteCountRef.current = 0; // reset offset on every new copy
+    annoncerCopieAuSysteme(selectedObj);
     // For multi-selection (ActiveSelection), copy each object individually
     const isMulti = selectedObj.type === "activeselection" || selectedObj.type === "activeSelection";
     if (isMulti && selectedObj._objects?.length) {
@@ -300,6 +333,10 @@ export function useObjectActions({
     const canvas = fabricRef.current;
     if (!canvas) return;
     if (clipboardRef.current) {
+      // Régie (regie/photosDuCadre) : 4 photos au plus ; sur un gabarit à miniatures, photo et miniature vont ensemble
+      const colles = clipboardRef.current._isMultiCopy ? (clipboardRef.current.objects ?? []) : [clipboardRef.current];
+      const nouvellesPhotos = photosAjouteesPar(colles);
+      if (!(await autoriserAjout(canvas, nouvellesPhotos))) return;
       pasteCountRef.current += 1;
       const pasteOffset = 10 + pasteCountRef.current * 10; // 20, 30, 40 … px
       // Helper: clamp position inside design area
@@ -336,6 +373,7 @@ export function useObjectActions({
           canvas.setActiveObject(sel);
           setSelectedObj(sel);
         }
+        if (nouvellesPhotos) await apresAjoutDePhotos(canvas);
         canvas.requestRenderAll();
         return;
       }
@@ -379,6 +417,7 @@ export function useObjectActions({
           }
         }
       }
+      if (nouvellesPhotos) await apresAjoutDePhotos(canvas);
       canvas.setActiveObject(cloned);
       canvas.requestRenderAll();
       return;
@@ -391,8 +430,11 @@ export function useObjectActions({
         const parsed = JSON.parse(stored);
         const [obj] = await fabric.util.enlivenObjects([parsed]);
         if (obj) {
+          const nouvellesPhotos = photosAjouteesPar([obj]);
+          if (!(await autoriserAjout(canvas, nouvellesPhotos))) return;
           (obj as any).set({ left: ((obj as any).left || 0) + 20, top: ((obj as any).top || 0) + 20 });
           canvas.add(obj as any);
+          if (nouvellesPhotos) await apresAjoutDePhotos(canvas);
           canvas.setActiveObject(obj as any);
           canvas.requestRenderAll();
         }

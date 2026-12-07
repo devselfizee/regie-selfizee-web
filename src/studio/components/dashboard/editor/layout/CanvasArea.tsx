@@ -7,6 +7,7 @@ import { CtxBtn } from "..";
 import { PostSelectionPopup } from "../dialogs/PostSelectionPopup";
 import { useEditorStore } from "../store/editorStore";
 import { RULER_SIZE as RULER_SIZE_CONST, EXPORT_TARGET_LONG_EDGE } from "../types";
+import type { Decoupe } from "@/studio/lib/gabarits";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -24,13 +25,20 @@ interface CanvasAreaProps {
   typeSlug?: string;
   formatWidth?: number;
   formatHeight?: number;
+  /** Régie : traits de découpe du format (bandelette + carte souvenir : la page est coupée au milieu). */
+  decoupes?: Decoupe[];
 }
+
+/** De combien le trait de découpe dépasse de la page, en px d'écran : on le voit même sur un fond qui couvre tout. */
+const DEPASSEMENT_DECOUPE = 18;
+/** Tirets noirs et blancs alternés : lisibles sur un fond clair comme sur un fond sombre. */
+const tiretsDecoupe = (sens: "bottom" | "right") => `repeating-linear-gradient(to ${sens}, #111827 0 7px, #ffffff 7px 14px)`;
 
 function CanvasAreaComponent(props: CanvasAreaProps) {
   const {
     removingBg,
     duplicateSelected, bringForward, sendBackward, bringToFront, sendToBack, toggleLock, deleteSelected,
-    typeSlug, formatWidth, formatHeight,
+    typeSlug, formatWidth, formatHeight, decoupes,
   } = props;
 
   const containerRef = useEditorStore(s => s.containerRef);
@@ -76,6 +84,8 @@ function CanvasAreaComponent(props: CanvasAreaProps) {
   const clipFeatherRef = useEditorStore(s => s.clipFeatherRef);
   const clipDialogDragRef = useEditorStore(s => s.clipDialogDragRef);
   const forceRender = useEditorStore(s => s.forceRender);
+  // Le trait de découpe se place d'après l'échelle d'affichage (displayScaleRef) : on se redessine quand le zoom change
+  useEditorStore(s => (decoupes?.length ? s.zoomPercent : 0));
   const RULER_SIZE = RULER_SIZE_CONST;
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
@@ -450,6 +460,43 @@ function CanvasAreaComponent(props: CanvasAreaProps) {
               </div>
             );
           })()}
+          {/* Régie : traits de découpe du format (la bandelette + carte souvenir est coupée au milieu par la borne).
+              Un repère posé par-dessus la page, comme les marges d'impression : il n'est pas dans le dessin,
+              donc ni enregistré ni imprimé, et ne gêne pas la sélection (pointer-events-none). */}
+          {decoupes?.map((d, i) => {
+            const s = displayScaleRef.current;
+            const bOff = BLEED_PX * s;
+            const dW = canvasWidth * s;
+            const dH = canvasHeight * s;
+            const vertical = d.axe === "x";
+            const etiquette = (
+              <span
+                className="absolute flex items-center gap-1 whitespace-nowrap rounded bg-gray-900 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white shadow"
+                style={vertical ? { bottom: "100%", left: "50%", transform: "translateX(-50%)", marginBottom: 3 } : { right: "100%", top: "50%", transform: "translateY(-50%)", marginRight: 3 }}
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="6" cy="6" r="3" />
+                  <circle cx="6" cy="18" r="3" />
+                  <path d="M8.1 8.1L20 20" />
+                  <path d="M8.1 15.9L20 4" />
+                </svg>
+                Découpe
+              </span>
+            );
+            return (
+              <div
+                key={`decoupe-${i}`}
+                className="absolute pointer-events-none"
+                style={
+                  vertical
+                    ? { zIndex: 11, left: bOff + (dW * d.pos) / 100 - 1, top: bOff - DEPASSEMENT_DECOUPE, width: 2, height: dH + 2 * DEPASSEMENT_DECOUPE, background: tiretsDecoupe("bottom") }
+                    : { zIndex: 11, top: bOff + (dH * d.pos) / 100 - 1, left: bOff - DEPASSEMENT_DECOUPE, height: 2, width: dW + 2 * DEPASSEMENT_DECOUPE, background: tiretsDecoupe("right") }
+                }
+              >
+                {etiquette}
+              </div>
+            );
+          })}
           {/* Custom guide lines overlay — the px label lives on the
               ruler graduation (see Ruler.tsx guidePositions); the canvas
               overlay just draws the red line + drag handle. */}

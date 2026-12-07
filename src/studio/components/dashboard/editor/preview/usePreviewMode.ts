@@ -100,6 +100,15 @@ export function usePreviewMode({ fabricRef, ready }: Params) {
 
       const w = shoot.width * (shoot.scaleX || 1);
       const h = shoot.height * (shoot.scaleY || 1);
+      // Régie : photo couchée dans sa zone (`_rotationPhoto`, bande couchée et ses copies) : la personne et son
+      // décor sont tournés comme la borne tournera la photo, et remplissent la zone côtés inversés (demande du
+      // 08/12/2026 : l'aperçu montrait des personnes droites dans des zones couchées).
+      const rotationPhoto = [90, 180, 270].includes(Number(shoot._rotationPhoto)) ? Number(shoot._rotationPhoto) : 0;
+      const couchee = rotationPhoto === 90 || rotationPhoto === 270;
+      // Place à remplir, dans le sens de la photo redressée
+      const wPhoto = couchee ? h : w;
+      const hPhoto = couchee ? w : h;
+      const anglePhoto = (shoot.angle || 0) + rotationPhoto;
 
       // 1. BG fill — image takes precedence over colour. If an image URL
       // is set, render it as a cover-fit Image clipped to the shoot.
@@ -108,7 +117,7 @@ export function usePreviewMode({ fabricRef, ready }: Params) {
       if (entry.bgImageUrl) {
         try {
           const bgImg: any = await fabric.FabricImage.fromURL(entry.bgImageUrl, { crossOrigin: "anonymous" });
-          const bgScaleBase = Math.max(w / bgImg.width, h / bgImg.height);
+          const bgScaleBase = Math.max(wPhoto / bgImg.width, hPhoto / bgImg.height);
           bgImg.set({
             left: shoot.left + w / 2,
             top: shoot.top + h / 2,
@@ -116,7 +125,7 @@ export function usePreviewMode({ fabricRef, ready }: Params) {
             originY: "center",
             scaleX: bgScaleBase,
             scaleY: bgScaleBase,
-            angle: shoot.angle || 0,
+            angle: anglePhoto,
             selectable: false,
             evented: false,
             excludeFromExport: true,
@@ -159,7 +168,7 @@ export function usePreviewMode({ fabricRef, ready }: Params) {
       if (entry.personUrl) {
         try {
           const img: any = await fabric.FabricImage.fromURL(entry.personUrl, { crossOrigin: "anonymous" });
-          const scaleBase = Math.max(w / img.width, h / img.height);
+          const scaleBase = Math.max(wPhoto / img.width, hPhoto / img.height);
           const userScale = entry.personScale ?? 1;
           const finalScale = scaleBase * userScale;
           const displayW = img.width * finalScale;
@@ -177,7 +186,7 @@ export function usePreviewMode({ fabricRef, ready }: Params) {
             originY: "center",
             scaleX: finalScale,
             scaleY: finalScale,
-            angle: shoot.angle || 0,
+            angle: anglePhoto,
             selectable: false,
             evented: false,
             excludeFromExport: true,

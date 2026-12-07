@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { useEditorStore } from "../store/editorStore";
+import { poserEtiquette } from "./canvasSetup";
 
 /**
  * Unified snap-to-guide system — nearest-wins per axis, zoom-aware, with hysteresis.
@@ -195,10 +196,7 @@ export function setupAlignmentSnapping(
       });
       target.setCoords();
       renderGuides([]);
-      if (target._isShootZone && target._shootLabel) {
-        target._shootLabel.set({ left: (target.left || 0) + 8, top: (target.top || 0) + 6 });
-        target._shootLabel.setCoords();
-      }
+      if (target._isShootZone) poserEtiquette(target);
       return; // grid snap wins — skip alignment snap
     }
 
@@ -437,10 +435,7 @@ export function setupAlignmentSnapping(
     renderGuides(allGuides);
 
     // Keep shoot-zone label attached
-    if (target._isShootZone && target._shootLabel) {
-      target._shootLabel.set({ left: (target.left || 0) + 8, top: (target.top || 0) + 6 });
-      target._shootLabel.setCoords();
-    }
+    if (target._isShootZone) poserEtiquette(target);
   });
 
   // ─────────────────── Feature 2: snap during object:scaling ───────────────────
@@ -450,10 +445,7 @@ export function setupAlignmentSnapping(
     if (!target) return;
 
     // Keep shoot-zone label attached during resize
-    if (target._isShootZone && target._shootLabel) {
-      target._shootLabel.set({ left: (target.left || 0) + 8, top: (target.top || 0) + 6 });
-      target._shootLabel.setCoords();
-    }
+    if (target._isShootZone) poserEtiquette(target);
 
     // Only snap for unrotated or perfectly axis-aligned (0/90/180/270°) objects.
     // For rotated objects the bounding-rect maths become ambiguous.

@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { deconnecter, keycloak } from "@/lib/auth";
 import { useMoi } from "@/lib/session";
 
 /**
  * En-tête des comptes clients de la Régie (realm « regie ») : même apparence que l'en-tête de la plateforme Konitys
  * (HeaderBar chargé en ligne pour les salariés), repris classe pour classe, sans ce qui ne les concerne pas :
- * sélecteur d'apps, recherche, « Créer », tickets, notifications, aide, liens « Mon compte » et « Préférences ».
+ * sélecteur d'apps, recherche, « Créer », tickets, notifications, aide, « Préférences ». « Mon compte » ouvre la page
+ * /mon-compte de la Régie (pas la console Keycloak, retour de Seb du 05/12).
  */
 export function EnTeteClient() {
   const moi = useMoi();
@@ -28,14 +30,15 @@ export function EnTeteClient() {
       style={{ background: "linear-gradient(to right, white, rgba(239, 246, 255, 0.4))" }}
     >
       <div className="flex h-12 items-center gap-2 px-3 md:gap-3 md:px-4">
-        {/* Marque et application courante (comme le sélecteur d'apps, sans menu : le client n'a que la Régie) */}
+        {/* Marque et application courante (comme le sélecteur d'apps, sans menu : le client n'a que la Régie). Jamais
+            « Konitys » chez un client (07/12/2026) : Selfizee partout. */}
         <div className="flex h-9 items-center gap-2 rounded-lg px-2.5">
-          <span className="text-[14px] font-bold tracking-tight text-[var(--k-text)]">KONITYS</span>
+          <span className="text-[14px] font-bold tracking-tight text-[var(--k-text)]">SELFIZEE</span>
           <span className="text-[var(--k-muted)]/30">/</span>
           <span className="flex h-6 w-6 items-center justify-center rounded-md" style={{ backgroundColor: `${COULEUR_APP}15` }}>
             <IconeGrille className="h-4 w-4" couleur={COULEUR_APP} />
           </span>
-          <span className="text-[14px] font-semibold" style={{ color: COULEUR_APP }}>Régie Selfizee</span>
+          <span className="text-[14px] font-semibold" style={{ color: COULEUR_APP }}>Espace client</span>
         </div>
         {moi.entreprise && (
           <>
@@ -79,6 +82,16 @@ export function EnTeteClient() {
                     </div>
                   </div>
                 )}
+                <div className="border-t border-[var(--k-border)] py-1">
+                  <Link
+                    href="/mon-compte"
+                    onClick={() => setOuvert(false)}
+                    className="flex w-full items-center gap-3 px-4 py-2 text-left text-[13px] text-[var(--k-text)] transition hover:bg-slate-50"
+                  >
+                    <IconeCompte className="h-4 w-4 text-[var(--k-muted)]" />
+                    Mon compte
+                  </Link>
+                </div>
                 {keycloak() && (
                   <div className="border-t border-[var(--k-border)] pt-1">
                     <button
@@ -144,6 +157,15 @@ function IconeSortie({ className }: { className: string }) {
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
       <polyline points="16 17 21 12 16 7" />
       <line x1="21" x2="9" y1="12" y2="12" />
+    </svg>
+  );
+}
+
+function IconeCompte({ className }: { className: string }) {
+  return (
+    <svg {...svg} className={className}>
+      <circle cx="12" cy="8" r="5" />
+      <path d="M20 21a8 8 0 0 0-16 0" />
     </svg>
   );
 }

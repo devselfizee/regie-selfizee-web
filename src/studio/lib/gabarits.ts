@@ -41,6 +41,11 @@ export interface Gabarit {
   zonesBorne?: ZoneBorne[];
 }
 
+export interface Decoupe {
+  axe: "x" | "y";
+  pos: number;
+}
+
 export interface Format {
   id: string;
   name: string;
@@ -56,6 +61,11 @@ export interface Format {
   formatBoothId?: number | null;
   /** Régie : où poser un modèle du catalogue (en % de la page) quand il ne couvre qu'une partie du format */
   zoneModeles?: { x: number; y: number; w: number; h: number };
+  /**
+   * Régie : traits de découpe du tirage, en % de la page (axe « x » : trait vertical à `pos` % de la largeur).
+   * Un repère du studio seulement, dessiné par-dessus la page (CanvasArea) : il n'est ni enregistré ni imprimé.
+   */
+  decoupes?: Decoupe[];
   gabarits: Gabarit[];
 }
 
@@ -168,6 +178,8 @@ export const FORMATS: Format[] = [
     heightPx: 1844,
     orientation: "portrait",
     zoneModeles: { x: 0, y: 0, w: 50, h: 100 },
+    // La borne coupe la page au milieu : la bande d'un côté, la carte souvenir de l'autre
+    decoupes: [{ axe: "x", pos: 50 }],
     gabarits: [
       {
         id: "bc-4",
@@ -189,7 +201,11 @@ export const FORMATS: Format[] = [
         name: "Bande couchée + carte souvenir",
         photoZones: [
           ...[1378, 928, 478, 28].map((y) => ({ ...px(30, y, 460, 436), rotation: 270 as const })),
-          ...[447, 661, 875, 1089].map((y, i) => ({ ...px(791, y, 282, 200), copieDe: i + 1 })),
+          // Miniatures : la bande en petit. Couchées comme les photos (décision du 07/12/2026 : la borne les tourne
+          // aussi, on lit la carte comme la bande, d'un quart de tour), dans le même ordre (la 1re en bas), et aux
+          // proportions de leur zone (460 × 436) : dans une miniature d'autres proportions, la borne coupe la photo
+          // (282 × 200 jusqu'au 04/12/2026 : têtes en bas de case, mentons coupés).
+          ...[1089, 875, 661, 447].map((y, i) => ({ ...px(826, y, 211, 200), copieDe: i + 1, rotation: 270 as const })),
         ],
         textZones: [],
         zonesBorne: [

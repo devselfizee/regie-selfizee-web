@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { renumeroterShoots } from "../canvas/canvasSetup";
+import { apresAjoutDePhotos, autoriserAjout, autoriserSuppression, avecLeurPaire, photosAjouteesPar } from "@/studio/regie/photosDuCadre";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function PanelCalques({ canvasRef, selectedObj, onForceUpdate }: { canvasRef: React.MutableRefObject<any>; selectedObj: any; onForceUpdate?: () => void }) {
@@ -125,18 +126,25 @@ export function PanelCalques({ canvasRef, selectedObj, onForceUpdate }: { canvas
   }
 
   // shootAlert useState moved above early return (Rules of Hooks)
-  function doDelete(obj: any) {
-    // Prevent deleting last shoot zone (must keep at least 1)
+  async function doDelete(obj: any) {
+    // Régie (regie/photosDuCadre) : sur un gabarit à miniatures, une photo et sa miniature partent ensemble
+    const prevus = avecLeurPaire(canvas, [obj]);
+    // Prevent deleting last shoot zone (must keep at least 1) — les miniatures ne sont pas des photos
     if (obj._isShootZone) {
-      const allShoots = canvas.getObjects().filter((o: any) => o._isShootZone || o._shootIndex);
-      if (allShoots.length <= 1) {
+      const photosRestantes = canvas.getObjects().filter((o: any) => o._isShootZone && !o._shootCopie && !prevus.includes(o));
+      if (photosRestantes.length < 1) {
         setShootAlert(true);
         setConfirmDeleteObj(null);
         return;
       }
     }
-    if ((obj._isShootZone || obj._shootIndex) && obj._shootLabel) canvas.remove(obj._shootLabel);
-    canvas.remove(obj); canvas.discardActiveObject(); canvas.requestRenderAll();
+    const aSupprimer = await autoriserSuppression(canvas, [obj]);
+    if (!aSupprimer) { setConfirmDeleteObj(null); return; }
+    for (const o of aSupprimer) {
+      if ((o._isShootZone || o._shootIndex) && o._shootLabel) canvas.remove(o._shootLabel);
+      canvas.remove(o);
+    }
+    canvas.discardActiveObject(); canvas.requestRenderAll();
     // Re-number remaining shoots
     const remainingShoots = canvas.getObjects().filter((o: any) => o._isShootZone || o._shootIndex);
     renumeroterShoots(remainingShoots);
@@ -337,6 +345,9 @@ export function PanelCalques({ canvasRef, selectedObj, onForceUpdate }: { canvas
                   <button onClick={async (e) => {
                     e.stopPropagation();
                     if (!canvas) return;
+                    // Régie (regie/photosDuCadre) : 4 photos au plus ; photo et miniature vont ensemble
+                    const nouvellesPhotos = photosAjouteesPar([obj]);
+                    if (!(await autoriserAjout(canvas, nouvellesPhotos))) return;
                     try {
                       const cloned = await obj.clone();
                       cloned.set({ left: (obj.left || 0) + 15, top: (obj.top || 0) + 15 });
@@ -397,6 +408,7 @@ export function PanelCalques({ canvasRef, selectedObj, onForceUpdate }: { canvas
                         });
                       }
 
+                      if (nouvellesPhotos) await apresAjoutDePhotos(canvas);
                       canvas.setActiveObject(cloned);
                       canvas.requestRenderAll();
                       forceUpdate((n) => n + 1);

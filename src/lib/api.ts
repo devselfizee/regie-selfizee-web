@@ -210,6 +210,8 @@ export interface StatsGlobales {
     borne: string;
     /** Vignette de la séance (medias.view), null sans photo reçue de PikCloud */
     photoUrl: string | null;
+    /** Sans photo : pourquoi (borne qui n'envoie pas ses photos, photo pas encore reçue…) */
+    raisonSansPhoto?: string | null;
   }[];
   /** Réservé admin : commissions des périodes calculées comprises dans la période */
   commissions: { montantCents: number; nbPeriodes: number; nbAValider: number } | null;
@@ -883,6 +885,8 @@ export interface Vente {
   pikcloudUuid: string | null;
   /** Adresse de la photo (null : pas de photo ou adresse des photos non réglée) */
   photoUrl: string | null;
+  /** Sans photo : pourquoi (borne qui n'envoie pas ses photos, photo pas encore reçue…) */
+  raisonSansPhoto?: string | null;
   /** Nom de la carte de test (Paramètres) : vente hors chiffres réels ; null pour une vraie vente */
   carteTest: string | null;
   /** Codes de remise utilisés pour la vente (envoyé avec elle ou utilisé pendant sa séance) */
@@ -925,6 +929,8 @@ export interface RecapVente extends Vente {
   };
   parcours: { debut: string; fin: string; dureeS: number; issue: string; etapes: Record<string, string>; cadre: string | null; photos: number; tirages: number; evenement: string } | null;
   photoUuid: string | null;
+  /** Page souvenir de la séance (QR imprimé) ; null sans média relié ou sans le droit de voir les médias */
+  pageSouvenir?: string | null;
 }
 
 // Fiche événement d'un lieu (config de la borne, CDC page souvenir § 13). Montants en centimes.
@@ -939,8 +945,11 @@ export interface CompositionEvenement {
 export const MAX_COMPOSITIONS = 9;
 
 export interface ReglagesEvenement {
-  /** Thème de l'interface de la borne (uiKit) ; d'autres viendront quand la borne saura les afficher */
-  theme: "nightlife";
+  /**
+   * Thème de l'interface de la borne (uiKit) ; d'autres viendront quand la borne saura les afficher. En « cabine »,
+   * l'API fixe les réglages de la cabine et la série chic (demande de l'équipe borne du 03/12/2026).
+   */
+  theme: "nightlife" | "cabine";
   lieu: {
     nom: string;
     ville: string | null;
@@ -1209,7 +1218,7 @@ export interface MediaResume {
   /** Vignette JPEG en data URL ; null pour une vidéo, un média pas encore téléchargé ou purgé */
   vignette: string | null;
   /** Séance payée (ventes acceptées, hors cartes de test) : total encaissé ; dans la liste de la galerie seulement */
-  venteSeance?: { montantTtcCents: number; paiements: number; moyenPaiement: string } | null;
+  venteSeance?: { montantTtcCents: number; paiements: number; moyenPaiement: string; approximatif?: boolean } | null;
   /** Lieu du média (liste de la galerie et page « Photos ») */
   lieu?: { id: number; enseigne: string; ville: string | null } | null;
 }
@@ -1252,7 +1261,21 @@ export interface MediaDetail extends MediaResume {
   /** JSON de la séance : ABSENT (PikCloud n'a envoyé que la photo), A_TELECHARGER, TELECHARGE ou ERREUR */
   dataStatut?: "ABSENT" | "A_TELECHARGER" | "TELECHARGE" | "ERREUR";
   /** Par photo_uuid, ou à défaut le paiement de la même borne juste après la prise de vue (approximatif) */
-  vente: { id: string; horodatage: string; statut: string; montantTtcCents: number; moyenPaiement: string; nbTirages: number; produitLibelle: string | null; approximatif?: boolean } | null;
+  vente: {
+    id: string;
+    horodatage: string;
+    statut: string;
+    montantTtcCents: number;
+    moyenPaiement: string;
+    nbTirages: number | null;
+    produitLibelle: string | null;
+    /** Paiements acceptés de la séance (0 : non payée) et passages au terminal, tentatives comprises */
+    paiements?: number;
+    tentatives?: number;
+    /** Séance à 0 € : mode gratuit, code staff, sans tirage… */
+    gratuite?: string | null;
+    approximatif?: boolean;
+  } | null;
   parcours: { id: string; issue: string; dureeS: number; tirages: number } | null;
 }
 

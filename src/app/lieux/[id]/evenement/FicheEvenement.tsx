@@ -12,7 +12,7 @@ import { Segments } from "@/components/EvenementsLieu";
 import { ApercuChoixFormat } from "@/components/IllustrationsEvenement";
 import { Bloc } from "@/components/evenement/Blocs";
 import { CadresEvenement, resumeCadres } from "@/components/evenement/CadresEvenement";
-import { AmbianceEvenement, useIllustrations } from "@/components/evenement/AmbianceEvenement";
+import { AmbianceEvenement, THEMES, useIllustrations } from "@/components/evenement/AmbianceEvenement";
 import { ALaBorne, ChoixTarifs, PageSouvenir, TarifsEvenement } from "@/components/evenement/OptionsEvenement";
 import { nouvelId } from "@/lib/gabaritsEvenement";
 import { affiche, duAu, instantLisible, instants, maintenantParis, periode } from "@/lib/programmation";
@@ -204,11 +204,13 @@ function Editeur({ lieuId, eid, enseigne, fiche, programmes }: { lieuId: number;
     camera: "caméra en direct",
     aucune: "sans photo",
   };
-  const resumeAmbiance = `Nightlife · ${sourcePhotos[r.lieu.illustrations]}`;
+  // Mode cabine : série chic en dur (API), les photos choisies ne servent pas
+  const cabine = r.theme === "cabine";
+  const resumeAmbiance = `${THEMES[r.theme]} · ${cabine ? "série chic" : sourcePhotos[r.lieu.illustrations]}`;
   const sommaire: Record<IdBloc, { detail: string; ok: boolean }> = {
     programmation: { detail: fiche.habituel ? "par défaut · sans date de fin" : duAu(r.lieu), ok: fiche.habituel || instants(r.lieu).fin > instants(r.lieu).debut },
     cadres: { detail: formats.length ? `${formats.length} cadre${formats.length > 1 ? "s" : ""}` : "aucun cadre", ok: formats.length > 0 },
-    ambiance: { detail: resumeAmbiance, ok: !(r.lieu.illustrations === "serie" && !r.lieu.illustrationsSerieId) },
+    ambiance: { detail: resumeAmbiance, ok: cabine || !(r.lieu.illustrations === "serie" && !r.lieu.illustrationsSerieId) },
     tarifs: { detail: t.herite ? "ceux du lieu" : "propres à l'événement", ok: true },
     borne: { detail: t.codesPromo ? "codes promo acceptés" : "codes promo refusés", ok: true },
     souvenir: { detail: t.jeu.actif ? "carte à gratter active" : "carte à gratter coupée", ok: true },
@@ -302,8 +304,12 @@ function Editeur({ lieuId, eid, enseigne, fiche, programmes }: { lieuId: number;
             <p className="mb-2 text-xs font-bold tracking-[0.08em] text-ink-2 uppercase">Aperçu de la borne</p>
             <ApercuChoixFormat
               gabarits={formats.map((c) => c.gabarit)}
-              remplissage={ill.remplissage}
-              legende={r.lieu.illustrations === "festif" || r.lieu.illustrations === "chic" ? "Aperçu indicatif : la borne a ses propres photos de la série." : "Page « Choisis ton format »."}
+              remplissage={cabine ? { mode: "silhouette" } : ill.remplissage}
+              legende={
+                cabine ? "Aperçu du thème Nightlife : celui de la cabine n'est pas encore dessiné ici."
+                : r.lieu.illustrations === "festif" || r.lieu.illustrations === "chic" ? "Aperçu indicatif : la borne a ses propres photos de la série."
+                : "Page « Choisis ton format »."
+              }
             />
           </div>
         </aside>

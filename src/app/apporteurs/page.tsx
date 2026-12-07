@@ -19,7 +19,10 @@ interface Apporteur {
   nom: string;
   prenom: string;
   isActive: boolean;
-  dejaConnecte: boolean;
+  /** Compte Konitys : s'il s'est déjà connecté ; compte apporteur (realm « regie ») : inconnu (null) */
+  dejaConnecte: boolean | null;
+  compte: "KONITYS" | "REGIE";
+  invitationEnvoyeeLe: string | null;
 }
 interface Regle {
   id: number;
@@ -44,6 +47,8 @@ interface Candidat {
   email: string;
   nom: string;
   prenom: string;
+  /** Client d'une entreprise qui est aussi apporteur : le nom de son entreprise */
+  entreprise?: string | null;
 }
 
 const nomDe = (u: { nom: string; prenom: string; email: string }) => [u.prenom, u.nom].filter(Boolean).join(" ") || u.email;
@@ -61,7 +66,18 @@ function Apporteurs() {
   const client = useQueryClient();
   const [edition, setEdition] = useState<{ regle?: Regle; userId?: number } | null>(null);
   const [detail, setDetail] = useState<Apporteur | null>(null);
+  const [invitation, setInvitation] = useState(false);
   const { data, error, isPending } = useQuery({ queryKey: ["apporteurs"], queryFn: () => api<LigneApporteur[]>("/apporteurs") });
+  // Apporteurs invités dans l'espace clients (realm « regie », 03/12/2026) : possible si le profil apporteur est configuré
+  const { data: comptes } = useQuery({ queryKey: ["apporteurs", "comptes"], queryFn: () => api<{ configure: boolean }>("/apporteurs/comptes"), enabled: gere });
+  const invitable = Boolean(comptes?.configure);
+  const actionCompte = useMutation({
+    mutationFn: ({ a, quoi }: { a: Apporteur; quoi: "inviter" | "activer" | "desactiver" }) =>
+      quoi === "inviter"
+        ? api(`/apporteurs/comptes/${a.id}/invitation`, { method: "POST" })
+        : api(`/apporteurs/comptes/${a.id}`, { method: "PATCH", json: { isActive: quoi === "activer" } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["apporteurs"] }),
+  });
   const supprimer = useMutation({
     mutationFn: (r: Regle) => api(`/apporteurs/regles/${r.id}`, { method: "DELETE" }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["apporteurs"] }),
@@ -74,16 +90,29 @@ function Apporteurs() {
         sousTitre="Un ami, une antenne, n'importe qui qui a recommandé un lieu : il touche un pourcentage des ventes de ce lieu. Chaque apporteur voit son propre point mensuel dans « Mes apports », rien d'autre."
         actions={
           <Gate perm="apporteurs.manage">
-            <button className="bouton" onClick={() => setEdition({})}>Rattacher un apporteur à un lieu</button>
+            <div className="flex flex-wrap gap-2">
+              {invitable && <button className="bouton-second" onClick={() => setInvitation(true)}>Inviter un apporteur</button>}
+              <button className="bouton" onClick={() => setEdition({})}>Rattacher un apporteur à un lieu</button>
+            </div>
           </Gate>
         }
       />
       <p className="mb-3 text-xs text-ink-2">
-        L&apos;apporteur doit d&apos;abord exister dans la page <strong>Utilisateurs</strong> (même e-mail que son compte Keycloak), avec le profil « Régie – apporteur d&apos;affaires » dans l&apos;Admin Panel.
+        {invitable ? (
+          <>
+            <strong>Invitez</strong> d&apos;abord l&apos;apporteur : il reçoit un e-mail pour choisir son mot de passe et se connecte sur l&apos;adresse des clients, où il ne voit que « Mes apports ».
+            Rattachez-le ensuite à ses lieux.
+          </>
+        ) : (
+          <>
+            L&apos;apporteur doit d&apos;abord exister dans la page <strong>Utilisateurs</strong> (même e-mail que son compte Keycloak), avec le profil « Régie – apporteur d&apos;affaires » dans l&apos;Admin Panel.
+          </>
+        )}{" "}
         Pour arrêter une commission sans perdre l&apos;historique, mettez une date de fin.
       </p>
       {error && <Erreur erreur={error} />}
       {supprimer.error && <Erreur erreur={supprimer.error} />}
+      {actionCompte.error && <Erreur erreur={actionCompte.error} />}
       {isPending && !error && <Chargement />}
       {data && !data.length && <Vide>Aucun apporteur d&apos;affaires pour le moment.</Vide>}
       {data && data.length > 0 && (
@@ -95,9 +124,34 @@ function Apporteurs() {
                   <h2 className="text-sm font-semibold">
                     {nomDe(apporteur)}
                     {!apporteur.isActive && <span className="ml-2"><Badge ton="neutre">Désactivé</Badge></span>}
-                    {apporteur.isActive && !apporteur.dejaConnecte && <span className="ml-2"><Badge ton="warn">Jamais connecté</Badge></span>}
+                    {apporteur.isActive && apporteur.dejaConnecte === false && <span className="ml-2"><Badge ton="warn">Jamais connecté</Badge></span>}
+                    {apporteur.compte === "KONITYS" && <span className="ml-2"><Badge ton="neutre">Compte Konitys</Badge></span>}
                   </h2>
-                  <div className="text-xs text-ink-muted">{apporteur.email}</div>
+                  <div className="text-xs text-ink-muted">
+                    {apporteur.email}
+                    {apporteur.compte === "REGIE" && apporteur.invitationEnvoyeeLe && <> · invité le {jour(apporteur.invitationEnvoyeeLe)}</>}
+                  </div>
+                  {gere && apporteur.compte === "REGIE" && (
+                    <div className="mt-1 flex gap-3 text-xs">
+                      {apporteur.isActive && (
+                        <button type="button" className="text-accent hover:underline" disabled={actionCompte.isPending} onClick={() => actionCompte.mutate({ a: apporteur, quoi: "inviter" })}>
+                          Renvoyer l&apos;invitation
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="text-accent hover:underline"
+                        disabled={actionCompte.isPending}
+                        onClick={() =>
+                          apporteur.isActive
+                            ? confirm(`Désactiver le compte de ${nomDe(apporteur)} ? Il ne pourra plus se connecter ; ses lieux et son historique restent.`) && actionCompte.mutate({ a: apporteur, quoi: "desactiver" })
+                            : actionCompte.mutate({ a: apporteur, quoi: "activer" })
+                        }
+                      >
+                        {apporteur.isActive ? "Désactiver" : "Réactiver"}
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <span className="text-ink-2">Mois dernier : <strong className="text-ink">{euros(totaux.moisPrecedentCents)}</strong></span>
@@ -106,6 +160,9 @@ function Apporteurs() {
                   {gere && <button className="bouton-second !px-2 !py-1 text-xs" onClick={() => setEdition({ userId: apporteur.id })}>Ajouter un lieu</button>}
                 </div>
               </div>
+              {!regles.length ? (
+                <p className="text-sm text-ink-2">Aucun lieu rattaché pour l&apos;instant : « Ajouter un lieu ».</p>
+              ) : (
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-ink-2">
                   <tr>
@@ -149,6 +206,7 @@ function Apporteurs() {
                   ))}
                 </tbody>
               </table>
+              )}
             </section>
           ))}
         </div>
@@ -157,10 +215,51 @@ function Apporteurs() {
       <Modale titre={edition?.regle ? "Modifier la commission" : "Rattacher un apporteur à un lieu"} ouverte={edition !== null} onFermer={() => setEdition(null)}>
         {edition && <FormRegle regle={edition.regle} userId={edition.userId} onFini={() => setEdition(null)} />}
       </Modale>
+      <Modale titre="Inviter un apporteur" ouverte={invitation} onFermer={() => setInvitation(false)}>
+        {invitation && <FormInvitation onFini={() => setInvitation(false)} />}
+      </Modale>
       <Modale titre={detail ? `Point mensuel de ${nomDe(detail)}` : ""} ouverte={detail !== null} onFermer={() => setDetail(null)} large>
         {detail && <DetailApporteur userId={detail.id} />}
       </Modale>
     </>
+  );
+}
+
+/** Invitation d'un apporteur : compte dans l'espace clients (realm « regie »), e-mail pour choisir son mot de passe */
+function FormInvitation({ onFini }: { onFini: () => void }) {
+  const client = useQueryClient();
+  const [f, setF] = useState({ prenom: "", nom: "", email: "" });
+  const inviter = useMutation({
+    mutationFn: () => api("/apporteurs/comptes", { method: "POST", json: f }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["apporteurs"] });
+      onFini();
+    },
+  });
+  const valide = f.prenom.trim() && f.nom.trim() && f.email.includes("@");
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (valide) inviter.mutate(); }}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="etiquette">Prénom *</span>
+          <input className="champ" value={f.prenom} onChange={(e) => setF({ ...f, prenom: e.target.value })} required />
+        </label>
+        <label className="block">
+          <span className="etiquette">Nom *</span>
+          <input className="champ" value={f.nom} onChange={(e) => setF({ ...f, nom: e.target.value })} required />
+        </label>
+      </div>
+      <label className="block">
+        <span className="etiquette">E-mail *</span>
+        <input className="champ" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
+      </label>
+      <p className="text-xs text-ink-2">
+        Il reçoit un e-mail pour choisir son mot de passe (lien valable 7 jours). Il ne verra que « Mes apports ». Un client qui a déjà un compte n&apos;a
+        pas besoin d&apos;invitation : choisissez-le directement dans « Rattacher un apporteur à un lieu ».
+      </p>
+      {inviter.error && <Erreur erreur={inviter.error} />}
+      <button className="bouton" disabled={!valide || inviter.isPending}>{inviter.isPending ? "…" : "Inviter"}</button>
+    </form>
   );
 }
 
@@ -221,12 +320,12 @@ function FormRegle({ regle, userId, onFini }: { regle?: Regle; userId?: number; 
           <div>
             <span className="etiquette">Apporteur *</span>
             <ChoixRecherche
-              options={(candidats ?? []).map((c) => ({ id: String(c.id), libelle: `${nomDe(c)} — ${c.email}` }))}
+              options={(candidats ?? []).map((c) => ({ id: String(c.id), libelle: `${nomDe(c)} — ${c.email}${c.entreprise ? ` (client ${c.entreprise})` : ""}` }))}
               valeur={f.userId}
               onChange={(userId) => setF({ ...f, userId })}
               vide="Choisir une personne…"
               placeholder="Nom, prénom ou e-mail…"
-              aucun="Personne ne correspond : ajoutez-la d'abord dans Utilisateurs."
+              aucun="Personne ne correspond : invitez-la d'abord comme apporteur."
             />
           </div>
           <div>

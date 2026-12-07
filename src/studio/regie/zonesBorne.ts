@@ -7,6 +7,8 @@
 // style dans le canvas enregistré et les écrit dans le config.json (`qrHoles`, `sessionCode`, et
 // `dynamicTexts` au format que la borne lit déjà — regie-selfizee-api src/config-evenement/composition.ts).
 
+import { sansCasser } from "./sansCasser";
+
 export type TypeZoneBorne = "qr" | "code-seance" | "date" | "heure" | "date-heure";
 
 /** Zone de la borne d'un gabarit du studio, en % de la page comme les zones photo. */
@@ -113,6 +115,36 @@ function traceQr(taille: number): string {
   return d;
 }
 
+/** Zones où la borne écrit une date ou une heure : des chiffres, le texte réel a la largeur de l'exemple. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const estDateOuHeure = (o: any) => o?._zoneBorne === "date" || o?._zoneBorne === "heure" || o?._zoneBorne === "date-heure";
+
+/** Marge laissée de chaque côté du texte, en part de la taille de police : la police de la borne peut être un peu plus large. */
+const MARGE_TEXTE = 0.5;
+
+/**
+ * Une zone de date ou d'heure a la largeur de son texte, plus une marge (retour du 08/12/2026 : ajoutée à 60 % de la
+ * page puis police réduite, la zone restait bien plus longue que la date). Tenu avant chaque dessin : police ou
+ * taille changée, cadre d'avant rouvert… Le texte ne bouge pas : la zone se resserre autour de lui, depuis le bord
+ * ou le centre où il est aligné.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function ajusterLargeur(o: any) {
+  if (!estDateOuHeure(o) || o.group || typeof o.calcTextWidth !== "function") return;
+  const voulue = () => Math.ceil(o.calcTextWidth() + 2 * MARGE_TEXTE * (o.fontSize || 0));
+  // Sur une ligne, la largeur du texte se lit telle quelle : rien à faire si la zone l'a déjà
+  if (o.textLines?.length === 1 && Math.abs((o.width ?? 0) - voulue()) < 1) return;
+  const ancre = o.textAlign === "left" || o.textAlign === "right" ? o.textAlign : "center";
+  const point = o.getPointByOrigin(ancre, "center");
+  // Zone élargie le temps de mesurer : trop étroite, elle coupe le texte en plusieurs lignes
+  o.set({ width: 100000 });
+  o.initDimensions();
+  o.set({ width: voulue() });
+  o.initDimensions();
+  o.setPositionByOrigin(point, ancre, "center");
+  o.setCoords();
+}
+
 /** Réglages d'une zone de la borne : à poser à la création et à chaque rechargement du canvas. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function reglerZoneBorne(o: any) {
@@ -130,11 +162,14 @@ export function reglerZoneBorne(o: any) {
     // (`rotation` des dynamicTexts). Débloquée aussi sur les cadres enregistrés avant
     o.set({ lockRotation: false });
     o.setControlsVisibility?.({ mtr: true });
+    // Date et heure : la largeur suit le texte (ajusterLargeur), pas de poignée pour la changer
+    if (estDateOuHeure(o)) o.setControlsVisibility?.({ ml: false, mr: false });
   }
 }
 
 /**
- * Repères des zones dynamiques, dessinés une fois tout le canvas rendu (`after:render` : après les calques,
+ * Largeur des zones de date tenue avant chaque dessin (ajusterLargeur), et
+ * repères des zones dynamiques, dessinés une fois tout le canvas rendu (`after:render` : après les calques,
  * le masque de la page et les poignées) : toujours visibles, même sous un calque ou hors du cadre. Une
  * zone masquée (exports, vignette : `visible` à faux) n'en a pas. Une seule fois par canvas.
  */
@@ -142,7 +177,12 @@ export function reglerZoneBorne(o: any) {
 function installerReperes(canvas: any) {
   if (!canvas || canvas.__reperesBorne) return;
   canvas.__reperesBorne = true;
-  canvas.on("after:render", ({ ctx }: { ctx: CanvasRenderingContext2D }) => {
+  canvas.on("before:render", sansCasser("largeur des zones de date", () => {
+    for (const o of canvas.getObjects()) if (o._zoneBorne) ajusterLargeur(o);
+  }));
+  canvas.on("after:render", sansCasser("repères des zones de la borne", ({ ctx }: { ctx: CanvasRenderingContext2D }) => {
+    // Aperçu téléchargé (FrameEditor) : pas de repères de l'éditeur dans l'image
+    if (canvas.__sansReperesBorne) return;
     const v = canvas.viewportTransform as number[];
     for (const o of canvas.getObjects()) {
       if (!o._zoneBorne || !o.visible) continue;
@@ -153,7 +193,7 @@ function installerReperes(canvas: any) {
       dessinerRepere(o, ctx);
       ctx.restore();
     }
-  });
+  }));
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

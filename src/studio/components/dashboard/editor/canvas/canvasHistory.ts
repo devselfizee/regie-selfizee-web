@@ -5,6 +5,7 @@ import LZString from "lz-string";
 import { getCheckerCanvas, buildBlobMap, fixBlobUrls } from "../index";
 import { CUSTOM_PROPS } from "../types";
 import { saveCanvasState } from "./canvasDB";
+import { etiquettePoseeSur } from "./canvasSetup";
 import {
   computeDiff,
   applyPatch,
@@ -487,11 +488,7 @@ export async function smartRepositionFromPreviousFormat(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const labels = canvas.getObjects().filter((o: any) => o._isShootLabel);
       shoots.forEach((shoot: any) => {
-        const lbl = labels.find(
-          (l: any) =>
-            Math.abs((l.left || 0) - (shoot.left || 0) - 8) < 5 &&
-            Math.abs((l.top || 0) - (shoot.top || 0) - 6) < 5,
-        );
+        const lbl = etiquettePoseeSur(shoot, labels);
         if (lbl) {
           shoot._shootLabel = lbl;
           lbl._shootZone = shoot;

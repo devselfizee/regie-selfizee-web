@@ -24,6 +24,9 @@ const PARAMETRES: Record<string, { libelle: string; unite: string }> = {
 
 const EXPLICATIONS: Record<string, string> = {
   BORNE_MUETTE: "Plus aucun signal de la borne, alors que le lieu est ouvert.",
+  // MQTT (document de Sébastien du 30/11/2026)
+  APPAREIL_HORS_LIGNE: "Connexion MQTT de la borne coupée depuis 3 minutes (testament publié par le broker), borne installée dans un lieu actif.",
+  APPLI_PLANTE_EN_BOUCLE: "L'agent de la borne signale que l'appli redémarre en boucle.",
   ZERO_VENTE: "Aucune vente sur un créneau qui vend d'habitude (même jour, mêmes heures, 4 dernières semaines).",
   BAISSE_CA: "CA moyen par jour ouvert de la période observée, comparé à la période précédente.",
   TAUX_REFUS: "Part de paiements refusés sur les dernières 24 h.",

@@ -27,6 +27,8 @@ import { BgReplaceConfirm, ShootDeleteAlert, MarginCheckModal, FormatPickerModal
 import { AutoSaveReminder } from "./editor/dialogs/AutoSaveReminder";
 import { CatalogueLoadingOverlay } from "./editor/dialogs/CatalogueLoadingOverlay";
 import { CanvasArea } from "./editor/layout/CanvasArea";
+import { definirGabaritDuStudio } from "@/studio/regie/photosDuCadre";
+import { DialoguePhotos } from "@/studio/regie/dialoguePhotos";
 import { BottomBar } from "./editor/toolbar/BottomBar";
 import { ToolModeToolbars } from "./editor/toolbar/ToolModeToolbars";
 import { ContextualToolbar } from "./editor/toolbar/ContextualToolbar";
@@ -337,13 +339,25 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
     // Preview layers carry excludeFromExport:true so PNG/save stay pristine.
     // Flip it off just for the JPEG render so the composed aperçu shows up.
     const previewLayers: { obj: any; wasExcluded: boolean }[] = [];
+    // Régie : les repères de l'éditeur ne sont pas dans l'aperçu téléchargé (retour du 08/12/2026 : les « #1 » à
+    // « #4 » des shoots y apparaissaient). Numéros des shoots, guides et tracés en cours sont masqués le temps du
+    // rendu, comme le contour et le fond ambre des zones de la borne (dont le texte d'exemple, lui, reste).
+    const masques: any[] = [];
+    const fondsAmbre: { obj: any; fond: any }[] = [];
     if (canvas) {
       canvas.getObjects().forEach((o: any) => {
         if (o._isPreviewLayer) {
           previewLayers.push({ obj: o, wasExcluded: o.excludeFromExport });
           o.excludeFromExport = false;
+        } else if ((o._isShootLabel || o._isTextGuide || o._isGuideline || o._isPenOverlay || o._isPenPreview || o._isFeatherPreview) && o.visible !== false) {
+          masques.push(o);
+          o.set("visible", false);
+        } else if (o._zoneBorne && o._zoneBorne !== "qr" && o.backgroundColor) {
+          fondsAmbre.push({ obj: o, fond: o.backgroundColor });
+          o.set("backgroundColor", "");
         }
       });
+      canvas.__sansReperesBorne = true;
     }
     try {
       const pngDataUrl = await renderDesignArea();
@@ -371,6 +385,12 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
       document.body.removeChild(link);
     } finally {
       previewLayers.forEach(({ obj, wasExcluded }) => { obj.excludeFromExport = wasExcluded; });
+      masques.forEach((o) => o.set("visible", true));
+      fondsAmbre.forEach(({ obj, fond }) => obj.set("backgroundColor", fond));
+      if (canvas) {
+        canvas.__sansReperesBorne = false;
+        canvas.requestRenderAll();
+      }
     }
   }, [fabricRef, renderDesignArea, effectiveFrameName, format.name, gabarit.name]);
 
@@ -483,6 +503,9 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
   // ── Auto-switch format single ↔ multishoot based on shoot count ──
   const formatIdRef = useRef(format.id);
   formatIdRef.current = format.id;
+  // Régie : règles des zones photo d'après le gabarit courant (4 photos au plus, miniatures de la carte souvenir)
+  definirGabaritDuStudio(gabarit);
+  useEffect(() => () => definirGabaritDuStudio(null), []);
   const onFormatAutoSwitchRef = useRef(onFormatAutoSwitch);
   onFormatAutoSwitchRef.current = onFormatAutoSwitch;
 
@@ -684,6 +707,7 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
           typeSlug={effectiveTypeSlug}
           formatWidth={format.widthPx}
           formatHeight={format.heightPx}
+          decoupes={format.decoupes}
         />
         </ToolErrorBoundary>
         {preview.previewMode && (
@@ -726,6 +750,7 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
         </div>
       )}
 
+      <DialoguePhotos />
       <ShootDeleteAlert
         showShootDeleteAlert={showShootDeleteAlert}
         setShowShootDeleteAlert={setShowShootDeleteAlert}

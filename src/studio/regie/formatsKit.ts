@@ -20,7 +20,7 @@ export const FORMATS_KIT: Record<GabaritEvenement, RestrictionStudio & { libelle
     poses: 4,
     qrObligatoire: true,
     catalogue: false,
-    note: "Vous dessinez la page entière. La bande de gauche se lit couchée (tournez la page d'un quart de tour vers la droite) : textes et logos de la bande à poser tournés. La carte souvenir à droite est la même que pour la bandelette.",
+    note: "Vous dessinez la page entière. La bande de gauche se lit couchée (tournez la page d'un quart de tour vers la droite) : textes et logos de la bande à poser tournés. La carte souvenir à droite est la même que pour la bandelette, sauf ses miniatures : couchées comme les photos de la bande (leurs numéros sont écrits couchés), dans le même ordre.",
   },
   pola: { libelle: "Pola 1 pose", formats: [{ id: "polaroid" }, { id: "carte-postale-portrait" }], poses: 1 },
   planche: { libelle: "Planche 4 poses", formats: [{ id: "polaroid-multishoot", gabarits: ["polm-4"] }], poses: 4 },
