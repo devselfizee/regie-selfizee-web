@@ -5,6 +5,7 @@ import { getCheckerCanvas } from "../index";
 import { CUSTOM_PROPS } from "../types";
 import { loadCanvasState } from "./canvasDB";
 import { creerZonesBorneDuGabarit, reglerZoneBorne } from "@/studio/regie/zonesBorne";
+import { sansCasser } from "@/studio/regie/sansCasser";
 
 // Module-level guard: fabric global defaults/prototype controls are mutated
 // only once, not on every createCanvas() call.
@@ -372,7 +373,7 @@ export function poserEtiquette(zone: any) {
  * plus que la photo est couchée, alors que la zone l'est toujours et que la borne la tourne (retour du 07/12/2026).
  */
 export function suivreEtiquettesDesZones(canvas: any) {
-  canvas.on("before:render", () => {
+  canvas.on("before:render", sansCasser("étiquettes des zones photo", () => {
     for (const etiquette of canvas.getObjects()) {
       const zone = etiquette._isShootLabel ? etiquette._shootZone : null;
       if (!zone) continue;
@@ -385,7 +386,7 @@ export function suivreEtiquettesDesZones(canvas: any) {
       etiquette.set({ ...place, originX: "left", originY: "top" });
       etiquette.setCoords();
     }
-  });
+  }));
 }
 
 // ── Numérotation des zones photo ──

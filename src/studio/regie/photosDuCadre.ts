@@ -4,6 +4,7 @@ import { renumeroterShoots, texteEtiquetteShoot } from "@/studio/components/dash
 import { getCheckerCanvas } from "@/studio/components/dashboard/editor/canvas/canvasUtils";
 import { useEditorStore } from "@/studio/components/dashboard/editor/store/editorStore";
 import { confirmerPhotos, informerPhotos } from "./dialoguePhotos";
+import { sansCasser } from "./sansCasser";
 
 // Règles de la Régie sur les zones photo (« shoots ») d'un cadre. Tout ce qui ajoute ou retire un shoot dans le
 // studio passe par ici : le bouton « Ajouter un shoot », dupliquer, coller, Alt+glisser, supprimer, le panneau des
@@ -387,17 +388,19 @@ function coucherMiniatures(canvas: any): any[] {
  */
 export function coucherMiniaturesALOuverture(canvas: any) {
   let fait = false;
-  canvas.on("before:render", () => {
+  canvas.on("before:render", sansCasser("miniatures couchées à l'ouverture", () => {
     if (fait || !miniaturesCommeLesPhotos()) return;
     const tournees = coucherMiniatures(canvas);
     if (!tournees.length) return;
     fait = true;
     // Après ce dessin : les étiquettes ont pu être placées avant, et l'historique ne s'écrit pas en plein dessin
-    setTimeout(() => {
+    setTimeout(sansCasser("historique des miniatures couchées", () => {
+      // Studio fermé entre-temps : plus rien à dessiner ni à noter
+      if (canvas.disposed || canvas.destroyed) return;
       canvas.requestRenderAll();
       canvas.fire("object:modified", { target: tournees[0], _historyLabel: "Miniatures couchées comme les photos" });
-    }, 0);
-  });
+    }), 0);
+  }));
 }
 
 /**
@@ -456,7 +459,7 @@ const aChange = (avant: { l: number; h: number }, apres: { l: number; h: number 
  */
 export function suivreTailleDesMiniatures(canvas: any) {
   const retenues = new WeakMap<object, { l: number; h: number }>();
-  canvas.on("before:render", () => {
+  canvas.on("before:render", sansCasser("taille des miniatures", () => {
     if (!aDesMiniatures()) return;
     const toutes = zones(canvas);
     const vues = new Map<any, { l: number; h: number }>(toutes.map((z) => [z, tailleVue(z)]));
@@ -479,7 +482,7 @@ export function suivreTailleDesMiniatures(canvas: any) {
       }
     }
     for (const [z, taille] of vues) retenues.set(z, taille);
-  });
+  }));
 }
 
 /** Remet les miniatures manquantes et retire celles qui n'ont plus de photo (lien « Remettre les miniatures »). */

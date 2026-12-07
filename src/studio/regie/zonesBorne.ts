@@ -7,6 +7,8 @@
 // style dans le canvas enregistré et les écrit dans le config.json (`qrHoles`, `sessionCode`, et
 // `dynamicTexts` au format que la borne lit déjà — regie-selfizee-api src/config-evenement/composition.ts).
 
+import { sansCasser } from "./sansCasser";
+
 export type TypeZoneBorne = "qr" | "code-seance" | "date" | "heure" | "date-heure";
 
 /** Zone de la borne d'un gabarit du studio, en % de la page comme les zones photo. */
@@ -175,10 +177,10 @@ export function reglerZoneBorne(o: any) {
 function installerReperes(canvas: any) {
   if (!canvas || canvas.__reperesBorne) return;
   canvas.__reperesBorne = true;
-  canvas.on("before:render", () => {
+  canvas.on("before:render", sansCasser("largeur des zones de date", () => {
     for (const o of canvas.getObjects()) if (o._zoneBorne) ajusterLargeur(o);
-  });
-  canvas.on("after:render", ({ ctx }: { ctx: CanvasRenderingContext2D }) => {
+  }));
+  canvas.on("after:render", sansCasser("repères des zones de la borne", ({ ctx }: { ctx: CanvasRenderingContext2D }) => {
     // Aperçu téléchargé (FrameEditor) : pas de repères de l'éditeur dans l'image
     if (canvas.__sansReperesBorne) return;
     const v = canvas.viewportTransform as number[];
@@ -191,7 +193,7 @@ function installerReperes(canvas: any) {
       dessinerRepere(o, ctx);
       ctx.restore();
     }
-  });
+  }));
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
