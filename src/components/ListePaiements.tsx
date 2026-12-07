@@ -13,6 +13,8 @@ import { RecapCommande } from "./RecapCommande";
 import { ChoixLieu } from "./ChoixLieu";
 import { CalendrierVentes } from "./CalendrierVentes";
 import { BasculeHt, usePreferenceHt } from "./BasculeHt";
+import { usePerm } from "@/lib/perms";
+import { estCompteClient } from "@/lib/auth";
 
 const STATUTS: Record<string, { libelle: string; ton: "ok" | "warn" | "crit" | "neutre" }> = {
   ACCEPTEE: { libelle: "Acceptée", ton: "ok" },
@@ -73,8 +75,12 @@ export function ListePaiements({ lieuIdFixe, initial, ht: htFiche }: { lieuIdFix
   const [htPage, setHtPage] = usePreferenceHt();
   const ht = htFiche ?? htPage;
   const lieuId = lieuIdFixe ? String(lieuIdFixe) : f.lieuId;
+  // Client (realm « regie ») : ses lieux seulement, quel que soit leur parc ; ni parc, ni bornes, ni remboursement
+  const client = estCompteClient();
+  const voitBornes = usePerm("bornes.view");
+  const peutRembourser = usePerm("paiements.rembourser");
   // Sur une fiche lieu, le lieu est choisi : pas de filtre de parc
-  const parc = lieuIdFixe ? "" : f.parc;
+  const parc = lieuIdFixe || client ? "" : f.parc;
   const [page, setPage] = useState(1);
   // Liste ou calendrier du mois avec la synthèse de chaque jour (retour de Sébastien)
   const [vue, setVue] = useState<"liste" | "calendrier">("liste");
@@ -100,15 +106,15 @@ export function ListePaiements({ lieuIdFixe, initial, ht: htFiche }: { lieuIdFix
     placeholderData: keepPreviousData,
   });
   const lieux = useQuery({ queryKey: ["lieux", "paiements"], queryFn: () => api<LieuListe[]>("/lieux?statut="), staleTime: 5 * 60_000, enabled: !lieuIdFixe });
-  const bornes = useQuery({ queryKey: ["bornes"], queryFn: () => api<BorneListe[]>("/bornes"), staleTime: 5 * 60_000 });
+  const bornes = useQuery({ queryKey: ["bornes"], queryFn: () => api<BorneListe[]>("/bornes"), staleTime: 5 * 60_000, enabled: voitBornes });
   // Lieu choisi : seulement ses bornes (retour de Sébastien), plus celle déjà choisie
   const bornesProposees = (bornes.data ?? []).filter((b) => !lieuId || b.lieuActuel?.id === Number(lieuId) || String(b.id) === f.borneId);
   // Dans un lieu à une seule borne, le filtre « Borne » n'apporte rien : on ne l'affiche pas
-  const filtreBorne = !lieuIdFixe || bornesProposees.length > 1 || Boolean(f.borneId);
+  const filtreBorne = voitBornes && (!lieuIdFixe || bornesProposees.length > 1 || Boolean(f.borneId));
   const champ = lieuIdFixe ? CHAMP_FILTRE_LIEU : CHAMP_FILTRE;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.parPage)) : 1;
   const typeChoisi = TYPES.find((x) => x.cle === f.type);
-  const modifies = (Object.keys(DEFAUTS) as (keyof typeof DEFAUTS)[]).some((k) => (lieuIdFixe && (k === "lieuId" || k === "parc") ? false : f[k] !== DEFAUTS[k]));
+  const modifies = (Object.keys(DEFAUTS) as (keyof typeof DEFAUTS)[]).some((k) => ((lieuIdFixe && (k === "lieuId" || k === "parc")) || (client && k === "parc") ? false : f[k] !== DEFAUTS[k]));
   const encaisse = data ? (ht ? (data.totaux.encaisseHtCents ?? 0) : data.totaux.encaisseTtcCents) : 0;
   const ouvrirRecap = (lignes: Vente[]) => (id: string) => setRecap({ id, ids: lignes.map((l) => l.id) });
 
@@ -203,7 +209,7 @@ export function ListePaiements({ lieuIdFixe, initial, ht: htFiche }: { lieuIdFix
             {OPTIONS_MOYENS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
-        {!lieuIdFixe && (
+        {!lieuIdFixe && !client && (
           <label className={champ}>
             <span className="etiquette">Parc</span>
             <select id="paiements-parc" className="champ" value={f.parc} onChange={(e) => changer("parc")(e.target.value)}>
@@ -262,7 +268,7 @@ export function ListePaiements({ lieuIdFixe, initial, ht: htFiche }: { lieuIdFix
       {vue === "liste" && isPending && !error && <Chargement />}
       {vue === "liste" && data && !data.lignes.length && <Vide>Aucun paiement ne correspond.</Vide>}
       {vue === "liste" && data && data.lignes.length > 0 && (
-        <TableauPaiements lignes={data.lignes} ht={ht} onRecap={ouvrirRecap(data.lignes)} onRembourser={setRembourser} />
+        <TableauPaiements lignes={data.lignes} ht={ht} onRecap={ouvrirRecap(data.lignes)} onRembourser={peutRembourser ? setRembourser : undefined} />
       )}
       {vue === "liste" && data && pages > 1 && (
         <div className="mt-3 flex items-center justify-center gap-2 text-sm">
@@ -279,7 +285,7 @@ export function ListePaiements({ lieuIdFixe, initial, ht: htFiche }: { lieuIdFix
         ouverte={jourOuvert !== null && recap === null && rembourser === null}
         onFermer={() => setJourOuvert(null)}
       >
-        {jourOuvert && <PaiementsDuJour jour={jourOuvert} filtres={filtresCommuns} ht={ht} onRecap={(id, lignes) => setRecap({ id, ids: lignes })} onRembourser={setRembourser} />}
+        {jourOuvert && <PaiementsDuJour jour={jourOuvert} filtres={filtresCommuns} ht={ht} onRecap={(id, lignes) => setRecap({ id, ids: lignes })} onRembourser={peutRembourser ? setRembourser : undefined} />}
       </Modale>
 
       <Modale titre={recap ? `Commande ${recap.ids.indexOf(recap.id) + 1} / ${recap.ids.length}` : "Commande"} large ouverte={recap !== null} onFermer={() => setRecap(null)}>
@@ -288,10 +294,14 @@ export function ListePaiements({ lieuIdFixe, initial, ht: htFiche }: { lieuIdFix
             <RecapCommande
               key={recap.id}
               id={recap.id}
-              onRembourser={(v) => {
-                setRecap(null);
-                setRembourser(v);
-              }}
+              onRembourser={
+                peutRembourser
+                  ? (v) => {
+                      setRecap(null);
+                      setRembourser(v);
+                    }
+                  : undefined
+              }
             />
           </NavigationRecap>
         )}
@@ -344,7 +354,7 @@ function PaiementsDuJour({
   filtres: Record<string, string | undefined>;
   ht: boolean;
   onRecap: (id: string, ids: string[]) => void;
-  onRembourser: (v: Vente) => void;
+  onRembourser?: (v: Vente) => void;
 }) {
   const [page, setPage] = useState(1);
   const query = qs({ ...filtres, du: jour, au: jour, page });
@@ -376,14 +386,17 @@ function PaiementsDuJour({
  * Paiements sur deux lignes, du plus utile au moins utile (retour de Sébastien, surtout sur téléphone) :
  * date / heure · photo · lieu / borne · moyen / carte · montant · statut · transaction / réf. · rembourser
  */
-function TableauPaiements({ lignes, ht, onRecap, onRembourser }: { lignes: Vente[]; ht: boolean; onRecap: (id: string) => void; onRembourser: (v: Vente) => void }) {
+function TableauPaiements({ lignes, ht, onRecap, onRembourser }: { lignes: Vente[]; ht: boolean; onRecap: (id: string) => void; onRembourser?: (v: Vente) => void }) {
+  // Sans le droit de voir les photos (client sans la case « photos ») : pas de colonne de vignettes vides
+  const voitPhotos = usePerm("medias.view");
+  const voitBornes = usePerm("bornes.view");
   return (
     <div className="carte overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-ink-2">
           <tr>
             <th className="px-3 py-2.5 font-medium">Date</th>
-            <th className="px-1 py-2.5 font-medium"><span className="sr-only">Photo</span></th>
+            {voitPhotos && <th className="px-1 py-2.5 font-medium"><span className="sr-only">Photo</span></th>}
             <th className="px-3 py-2.5 font-medium">Lieu · borne</th>
             <th className="px-3 py-2.5 font-medium">Paiement</th>
             <th className="px-3 py-2.5 text-right font-medium">{ht ? "HT" : "TTC"}</th>
@@ -414,6 +427,7 @@ function TableauPaiements({ lignes, ht, onRecap, onRembourser }: { lignes: Vente
                   {jourFmt.format(instant)}
                   <div className="text-xs text-ink-muted">{heureFmt.format(instant)}</div>
                 </td>
+                {voitPhotos && (
                 <td className="px-1 py-1.5">
                   {v.photoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- vignette externe (PikCloud)
@@ -428,6 +442,7 @@ function TableauPaiements({ lignes, ht, onRecap, onRembourser }: { lignes: Vente
                   </span>
                   )}
                 </td>
+                )}
                 <td className="px-3 py-2">
                   {v.lieu ? (
                     <Link className="hover:underline" href={`/lieux/${v.lieu.id}`} onClick={(e) => e.stopPropagation()}>{v.lieu.enseigne}</Link>
@@ -435,7 +450,11 @@ function TableauPaiements({ lignes, ht, onRecap, onRembourser }: { lignes: Vente
                     <span className="text-ink-muted">non affectée</span>
                   )}
                   <div className="text-xs">
-                    <Link className="text-ink-muted hover:underline" href={`/bornes/${v.borne.id}`} onClick={(e) => e.stopPropagation()}>{v.borne.identifiant}</Link>
+                    {voitBornes ? (
+                      <Link className="text-ink-muted hover:underline" href={`/bornes/${v.borne.id}`} onClick={(e) => e.stopPropagation()}>{v.borne.identifiant}</Link>
+                    ) : (
+                      <span className="text-ink-muted">{v.borne.identifiant}</span>
+                    )}
                   </div>
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">
@@ -478,7 +497,7 @@ function TableauPaiements({ lignes, ht, onRecap, onRembourser }: { lignes: Vente
                   {v.referenceMonetique && <div className="text-xs text-ink-muted">réf. {v.referenceMonetique}</div>}
                 </td>
                 <td className="px-3 py-2 text-right">
-                  {remboursable && (
+                  {remboursable && onRembourser && (
                     <button
                       className="text-xs text-accent hover:underline"
                       onClick={(e) => {

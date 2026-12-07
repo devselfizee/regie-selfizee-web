@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, fichierProtege, type RecapVente } from "@/lib/api";
 import { CHIFFRES_WALLET, chiffresPeutEtreWallet, dateHeure, euros, GRATUITES, libelleMoyen } from "@/lib/format";
 import { Badge, Chargement, Erreur } from "./Etat";
-import { Gate } from "@/lib/perms";
+import { Gate, usePerm } from "@/lib/perms";
 
 // Récapitulatif d'une commande (demande de Sébastien, comme boothpay) : la photo, le paiement,
 // les autres paiements de la séance, les remboursements et le parcours de l'invité.
@@ -72,6 +72,7 @@ function PhotoSeance({ v }: { v: RecapVente }) {
 
 export function RecapCommande({ id, onRembourser }: { id: string; onRembourser?: (v: RecapVente) => void }) {
   const { data: v, error } = useQuery({ queryKey: ["ventes", "recap", id], queryFn: () => api<RecapVente>(`/ventes/${id}`) });
+  const voitBornes = usePerm("bornes.view");
   if (error) return <Erreur erreur={error} />;
   if (!v) return <Chargement />;
 
@@ -117,7 +118,7 @@ export function RecapCommande({ id, onRembourser }: { id: string; onRembourser?:
             <span className="text-ink-muted"> · {v.produitLibelle ?? v.produitCode}</span>
           </Info>
           <Info libelle="Borne">
-            <Link className="hover:underline" href={`/bornes/${v.borne.id}`}>{v.borne.identifiant}</Link>
+            {voitBornes ? <Link className="hover:underline" href={`/bornes/${v.borne.id}`}>{v.borne.identifiant}</Link> : v.borne.identifiant}
             <span className="text-ink-muted"> · {v.borne.gamme.libelle}</span>
           </Info>
           <Info libelle="Paiement">
