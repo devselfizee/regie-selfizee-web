@@ -179,6 +179,8 @@ function installerReperes(canvas: any) {
     for (const o of canvas.getObjects()) if (o._zoneBorne) ajusterLargeur(o);
   });
   canvas.on("after:render", ({ ctx }: { ctx: CanvasRenderingContext2D }) => {
+    // Aperçu téléchargé (FrameEditor) : pas de repères de l'éditeur dans l'image
+    if (canvas.__sansReperesBorne) return;
     const v = canvas.viewportTransform as number[];
     for (const o of canvas.getObjects()) {
       if (!o._zoneBorne || !o.visible) continue;
