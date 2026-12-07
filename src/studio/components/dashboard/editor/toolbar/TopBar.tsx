@@ -6,7 +6,7 @@ import { useEditorStore } from "../store/editorStore";
 import type { Format, Gabarit } from "@/studio/lib/gabarits";
 import { resolveHistoryEntry } from "../canvas/canvasHistory";
 import { CUSTOM_PROPS } from "../types";
-import { pairesAReparer, reparerPaires } from "@/studio/regie/photosDuCadre";
+import { ajusterMiniatures, miniaturesAAjuster, pairesAReparer, reparerPaires } from "@/studio/regie/photosDuCadre";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -81,6 +81,8 @@ function TopBarComponent(props: TopBarProps) {
   const [shootCount, setShootCount] = useState(0);
   // Régie : photos sans miniature ou miniatures sans photo (gabarit « Bandelette + carte souvenir »)
   const [pairesCassees, setPairesCassees] = useState(0);
+  // Régie : miniatures qui n'ont pas les proportions de leur photo (la borne en couperait une partie)
+  const [miniaturesDeformees, setMiniaturesDeformees] = useState(0);
 
   useEffect(() => {
     const canvas = fabricRef?.current;
@@ -89,6 +91,7 @@ function TopBarComponent(props: TopBarProps) {
       // Les copies (miniatures de la carte souvenir) reprennent une photo, elles n'en ajoutent pas
       setShootCount(canvas.getObjects().filter((o: any) => o._isShootZone && !o._shootCopie).length);
       setPairesCassees(pairesAReparer(canvas));
+      setMiniaturesDeformees(miniaturesAAjuster(canvas));
     };
     update();
     canvas.on("object:added", update);
@@ -267,6 +270,20 @@ function TopBarComponent(props: TopBarProps) {
             className="text-xs text-amber-700 hover:text-amber-900 font-semibold transition-colors"
           >
             Remettre les miniatures
+          </button>
+        )}
+        {isCadres && pairesCassees === 0 && miniaturesDeformees > 0 && (
+          <button
+            onClick={() => {
+              const canvas = fabricRef?.current;
+              if (!canvas) return;
+              ajusterMiniatures(canvas);
+              setMiniaturesDeformees(miniaturesAAjuster(canvas));
+            }}
+            title="Une miniature de la carte souvenir n'a pas les proportions de sa photo : la borne y couperait une partie de la photo. Donne aux miniatures les proportions des photos, sans les déplacer."
+            className="text-xs text-amber-700 hover:text-amber-900 font-semibold transition-colors"
+          >
+            Ajuster les miniatures aux photos
           </button>
         )}
         {marginWarningsCount > 0 && onReviewMargins && (

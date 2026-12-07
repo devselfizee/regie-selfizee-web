@@ -328,12 +328,19 @@ export function coinHautGauche(obj: any): { left: number; top: number } {
  * Avant, l'étiquette était replacée à la main dans quelques gestes (glisser ou redimensionner UNE zone) : déplacer
  * plusieurs zones ensemble laissait leurs étiquettes sur place (retour du 03/12/2026). Elle est maintenant recalée
  * juste avant chaque dessin du canvas, d'après la position réelle de sa zone : aucun geste ne peut l'oublier.
+ *
+ * Son texte est tenu de la même façon (« #2 », « #2 ↻ photo couchée ») : une étiquette écrite « #2 » par un des
+ * gestes qui en créent (réouverture d'un cadre, collage, modèle du catalogue…) ne disait plus que la photo est
+ * couchée, alors que la zone l'est toujours et que la borne la tourne (retour du 07/12/2026).
  */
 export function suivreEtiquettesDesZones(canvas: any) {
   canvas.on("before:render", () => {
     for (const etiquette of canvas.getObjects()) {
       const zone = etiquette._isShootLabel ? etiquette._shootZone : null;
       if (!zone) continue;
+      // Zone sans numéro (ancien cadre) : son étiquette garde le texte qu'on lui a donné
+      const texte = zone._shootIndex || zone._shootCopie ? texteEtiquetteShoot(zone) : etiquette.text;
+      if (etiquette.text !== texte) etiquette.set({ text: texte });
       const coin = coinHautGauche(zone);
       const left = coin.left + DECALAGE_ETIQUETTE.x;
       const top = coin.top + DECALAGE_ETIQUETTE.y;

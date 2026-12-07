@@ -20,6 +20,10 @@ import { confirmerPhotos, informerPhotos } from "./dialoguePhotos";
 //    Avant le 03/12/2026 rien ne tenait ce lien : dupliquer une photo en faisait une cinquième sans miniature,
 //    supprimer puis rajouter des photos laissait des miniatures « #– » sans photo.
 //
+// 3. Une miniature a les proportions de sa photo. La borne y imprime la même prise de vue : dans une miniature plus
+//    large ou plus haute, elle en coupe une partie (bande couchée du 04/12/2026 : photo presque carrée, miniature
+//    allongée, têtes en bas de case et mentons coupés). Le studio le signale et propose de les ajuster.
+//
 // Le gabarit courant est posé par l'éditeur (definirGabaritDuStudio), comme la restriction du kit
 // (lib/restrictionStudio.ts).
 
@@ -292,6 +296,55 @@ export async function autoriserSuppression(canvas: any, objets: any[]): Promise<
     danger: true,
   });
   return ok ? tous : null;
+}
+
+// ── Proportions des miniatures ──
+
+/** Écart toléré entre les proportions d'une miniature et celles de sa photo (bande droite du kit : 0,4 %). */
+const ECART_PROPORTIONS = 0.03;
+
+/** Largeur / hauteur de la photo telle qu'elle se lit : couchée d'un quart de tour, les côtés de sa zone s'inversent. */
+function proportions(z: any): number {
+  const l = (z.width || 0) * (z.scaleX || 1);
+  const h = (z.height || 0) * (z.scaleY || 1);
+  if (!l || !h) return 0;
+  return z._rotationPhoto === 90 || z._rotationPhoto === 270 ? h / l : l / h;
+}
+
+/** Les miniatures qui n'ont pas les proportions de leur photo, chacune avec les proportions à prendre. */
+function miniaturesDeformees(canvas: any): { miniature: any; voulues: number }[] {
+  if (!aDesMiniatures()) return [];
+  const parNumero = new Map<number, any>(photos(canvas).map((p) => [p._shootIndex, p]));
+  return trierMiniatures(canvas).liees.flatMap((miniature) => {
+    const voulues = proportions(parNumero.get(miniature._shootIndex));
+    const actuelles = proportions(miniature);
+    return voulues && actuelles && Math.abs(actuelles / voulues - 1) > ECART_PROPORTIONS ? [{ miniature, voulues }] : [];
+  });
+}
+
+/** Nombre de miniatures dont la borne couperait la photo (0 : aucune, ou gabarit sans miniatures). */
+export const miniaturesAAjuster = (canvas: any): number => miniaturesDeformees(canvas).length;
+
+/**
+ * Donne à chaque miniature les proportions de sa photo (lien « Ajuster les miniatures »). Elle reste dans la place
+ * qu'elle occupe, centrée au même point : seul son côté en trop est réduit, rien ne déborde sur le reste de la carte.
+ */
+export function ajusterMiniatures(canvas: any) {
+  const deformees = miniaturesDeformees(canvas);
+  for (const { miniature: m, voulues } of deformees) {
+    const centre = m.getCenterPoint();
+    const l = m.width * (m.scaleX || 1);
+    const h = m.height * (m.scaleY || 1);
+    // Proportions de la zone elle-même : inversées si la miniature est couchée
+    const cible = m._rotationPhoto === 90 || m._rotationPhoto === 270 ? 1 / voulues : voulues;
+    if (l / h > cible) m.set({ scaleX: (h * cible) / m.width });
+    else m.set({ scaleY: l / cible / m.height });
+    m.setPositionByOrigin(centre, "center", "center");
+    m.setCoords();
+  }
+  canvas.discardActiveObject();
+  canvas.requestRenderAll();
+  if (deformees.length) canvas.fire("object:modified", { target: deformees[0].miniature, _historyLabel: "Miniatures ajustées aux photos" });
 }
 
 /** Remet les miniatures manquantes et retire celles qui n'ont plus de photo (lien « Remettre les miniatures »). */
