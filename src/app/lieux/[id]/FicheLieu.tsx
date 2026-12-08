@@ -28,6 +28,7 @@ import { CodesRemiseLieu } from "@/components/CodesRemiseLieu";
 import { PageSouvenirLieu } from "@/components/PageSouvenirLieu";
 import { AccesLieu } from "@/components/AccesLieu";
 import { BoutonSupprimer } from "@/components/BoutonSupprimer";
+import { Cartes as CartesDuLieu } from "@/components/CartesLieu";
 import type { Alerte } from "@/lib/api";
 import { AlertesLieu, Bloc, CarteSoirees, FaceAuxAutres, FormulesVendues, heuresAvecVentes, JoursSemaineBarres, LegendeCourbe, MeilleuresDates, TuilesLieu, useStatsFicheLieu } from "@/components/StatistiquesLieu";
 
@@ -76,7 +77,7 @@ export function FicheLieu({ id, ongletInitial }: { id: number; ongletInitial?: s
   const prospect = l.statut === "PROSPECT";
   const voitVentes = voitVentesRole && !prospect;
   const voitCommissions = a("commissions.view");
-  const ongletsVisibles = ONGLETS.filter((o) => (o.cle === "stats" ? voitVentes || prospect : o.cle === "comportement" ? voitVentes : o.cle === "ventes" ? voitVentes && a("paiements.view") : o.cle === "commissions" ? voitCommissions : o.cle === "suivi" ? a("suivi.view") : o.cle === "configuration" ? a("evenements.view") : o.cle === "photos" ? !prospect && a("medias.view") : o.cle === "souvenir" ? !prospect && a("souvenir.contacts_view") : o.cle === "codes" ? !prospect && a("codes_remise.view") : o.cle === "infos" ? !client : true));
+  const ongletsVisibles = ONGLETS.filter((o) => (o.cle === "stats" ? voitVentes || prospect : o.cle === "comportement" ? voitVentes : o.cle === "ventes" ? voitVentes && a("paiements.view") : o.cle === "commissions" ? voitCommissions : o.cle === "suivi" ? a("suivi.view") : o.cle === "configuration" ? a("evenements.view") : o.cle === "photos" ? !prospect && a("medias.view") : o.cle === "souvenir" ? !prospect && a("souvenir.contacts_view") : o.cle === "codes" ? !prospect && a("codes_remise.view") : o.cle === "cartes" ? !prospect && a("cartes_lieu.view") : o.cle === "infos" ? !client : true));
   // Compte client sans aucun onglet permis (aucun accès coché qui concerne un lieu) : rien que le titre
   const ongletActif: Onglet | null = ongletsVisibles.some((o) => o.cle === onglet) ? onglet : (ongletsVisibles[0]?.cle ?? null);
 
@@ -183,6 +184,8 @@ export function FicheLieu({ id, ongletInitial }: { id: number; ongletInitial?: s
       {ongletActif === "souvenir" && <PageSouvenirLieu lieuId={id} />}
 
       {ongletActif === "codes" && <CodesRemiseLieu lieuId={id} />}
+
+      {ongletActif === "cartes" && <CartesDuLieu lieuFixe={id} />}
 
       {ongletActif === "infos" && (
       <>
@@ -337,13 +340,15 @@ export function FicheLieu({ id, ongletInitial }: { id: number; ongletInitial?: s
   );
 }
 
-type Onglet = "stats" | "comportement" | "ventes" | "codes" | "infos" | "suivi" | "commissions" | "configuration" | "photos" | "souvenir";
+type Onglet = "stats" | "comportement" | "ventes" | "codes" | "cartes" | "infos" | "suivi" | "commissions" | "configuration" | "photos" | "souvenir";
 // Ordre demandé par Sébastien le 13/11
 const ONGLETS: { cle: Onglet; libelle: string }[] = [
   { cle: "stats", libelle: "Statistiques" },
   { cle: "ventes", libelle: "Ventes" },
   // Voir et créer les codes promo du lieu (retour de Sébastien du 27/11/2026)
   { cle: "codes", libelle: "Codes promo" },
+  // Cartes sans contact du lieu : chiffres, liste, associer des cartes (avenant « gestion des cartes » du 07/12/2026, § 3)
+  { cle: "cartes", libelle: "Cartes" },
   { cle: "infos", libelle: "Informations" },
   // La borne du lieu : infos et tarif repris par chaque événement, puis les événements
   { cle: "configuration", libelle: "Configuration" },

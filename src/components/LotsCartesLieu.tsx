@@ -399,9 +399,12 @@ function ImportLot({ lot, lieux }: { lot: Lot; lieux: LieuListe[] }) {
  * Confier des cartes en stock à un lieu (avenant § 3) : un lot entier, ou une plage de numéros. Une carte déjà à un
  * autre lieu est refusée : il faut d'abord la remettre en stock depuis sa fiche.
  */
-export function AssocierCartes({ lieux, lotId }: { lieux: LieuListe[]; lotId?: number }) {
+export function AssocierCartes({ lieux, lotId: lotFixe, lieuFixe, lots }: { lieux: LieuListe[]; lotId?: number; lieuFixe?: number; lots?: Lot[] }) {
   const client = useQueryClient();
-  const [lieuId, setLieuId] = useState("");
+  const [lieuId, setLieuId] = useState(lieuFixe ? String(lieuFixe) : "");
+  // Fiche du lieu : un lot entier (liste des lots) ou une plage de numéros
+  const [lotChoisi, setLotChoisi] = useState("");
+  const lotId = lotFixe ?? (lotChoisi ? Number(lotChoisi) : undefined);
   const [de, setDe] = useState("");
   const [a, setA] = useState("");
   const associer = useMutation({
@@ -415,10 +418,23 @@ export function AssocierCartes({ lieux, lotId }: { lieux: LieuListe[]; lotId?: n
   const r = associer.data;
   return (
     <div className="space-y-3">
-      <div className="block">
-        <span className="etiquette">Lieu *</span>
-        <ChoixLieu id={`associer-${lotId ?? "plage"}`} lieux={lieux} valeur={lieuId} onChange={setLieuId} tous="Choisir un lieu" />
-      </div>
+      {!lieuFixe && (
+        <div className="block">
+          <span className="etiquette">Lieu *</span>
+          <ChoixLieu id={`associer-${lotFixe ?? "plage"}`} lieux={lieux} valeur={lieuId} onChange={setLieuId} tous="Choisir un lieu" />
+        </div>
+      )}
+      {lots && !lotFixe && (
+        <label className="block">
+          <span className="etiquette">Lot entier</span>
+          <select className="champ" value={lotChoisi} onChange={(e) => setLotChoisi(e.target.value)}>
+            <option value="">Non : une plage de numéros</option>
+            {lots.filter((l) => l.cartes.stock > 0).map((l) => (
+              <option key={l.id} value={l.id}>{l.nom} ({pluriel(l.cartes.stock, "carte")} en stock)</option>
+            ))}
+          </select>
+        </label>
+      )}
       {!lotId && (
         <div className="flex flex-wrap gap-2">
           <label className="block w-40">
