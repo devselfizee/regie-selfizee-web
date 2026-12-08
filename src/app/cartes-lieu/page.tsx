@@ -10,40 +10,19 @@ import { Gate, PageGuard } from "@/lib/perms";
 import { Badge, Chargement, EnTete, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { ChoixLieu } from "@/components/ChoixLieu";
+import { centimes, ChoixOrigine, EFFETS, ORIGINES, saisieEuros, type Effet, type Origine } from "@/components/cartesLieuCommun";
+import { AssocierCartes, LotsCartesLieu, type Lot } from "@/components/LotsCartesLieu";
 
 // Cartes sans contact du lieu (Mifare, avenant du 23/11/2026) : la borne lit l'UID de la carte, la Régie décide
 // (carte connue, lieu, validité, tarifs, plafond de la nuit, solde) et débite le solde ou offre les tirages.
 
-type Etat = "active" | "expiree" | "desactivee";
-const ETATS: Record<Etat, { libelle: string; ton: "ok" | "neutre" | "crit" }> = {
+type Etat = "stock" | "active" | "expiree" | "desactivee";
+const ETATS: Record<Etat, { libelle: string; ton: "ok" | "warn" | "neutre" | "crit" }> = {
+  stock: { libelle: "En stock", ton: "warn" },
   active: { libelle: "Active", ton: "ok" },
   expiree: { libelle: "Expirée", ton: "neutre" },
   desactivee: { libelle: "Désactivée", ton: "crit" },
 };
-
-type Effet = "DEBITE" | "OFFERT";
-const EFFETS: Record<Effet, string> = { DEBITE: "Débite un solde", OFFERT: "Tirages offerts" };
-
-// Origine d'un crédit (avenant « gestion des cartes » du 07/12/2026, § 0 points 4 et 5) : seul « vendu » entre dans le CA
-type Origine = "VENDU" | "OFFERT" | "TEST";
-const ORIGINES: Record<Origine, string> = { VENDU: "Vendu", OFFERT: "Offert", TEST: "Test" };
-const AIDE_ORIGINE = "« Vendu » entre dans le CA (facturé au lieu) ; « Offert » et « Test » n'y entrent pas.";
-
-function ChoixOrigine({ nom, valeur, onChange }: { nom: string; valeur: Origine | ""; onChange: (o: Origine) => void }) {
-  return (
-    <fieldset>
-      <legend className="etiquette">Origine du crédit *</legend>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {(Object.keys(ORIGINES) as Origine[]).map((o) => (
-          <label key={o} className="flex items-center gap-1.5 text-sm">
-            <input type="radio" name={nom} checked={valeur === o} onChange={() => onChange(o)} /> {ORIGINES[o]}
-          </label>
-        ))}
-      </div>
-      <p className="mt-1 text-xs text-ink-2">{AIDE_ORIGINE}</p>
-    </fieldset>
-  );
-}
 
 const RAISONS: Record<string, string> = {
   INCONNUE: "Carte inconnue",
@@ -66,6 +45,9 @@ const ANNULATIONS: Record<string, string> = {
 interface Carte {
   id: number;
   uid: string;
+  /** Numéro imprimé au dos : SZ-004127 */
+  numero: string;
+  lot: { id: number; nom: string } | null;
   libelle: string | null;
   effet: Effet;
   soldeCents: number;
@@ -75,7 +57,8 @@ interface Carte {
   expireLe: string | null;
   desactiveLe: string | null;
   notes: string | null;
-  lieu: { id: number; enseigne: string };
+  /** Vide : carte en stock, refusée par toutes les bornes */
+  lieu: { id: number; enseigne: string } | null;
   creeLe: string;
   etat: Etat;
 }
@@ -93,14 +76,6 @@ interface Inconnue {
   borne: { id: number; identifiant: string };
   lieu: { id: number; enseigne: string } | null;
 }
-
-/** « 6,50 » ou « 6.5 » → 650 ; null si ce n'est pas un montant */
-const centimes = (s: string): number | null => {
-  const v = s.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^-?\d+(\.\d{1,2})?$/.test(v)) return null;
-  return Math.round(Number(v) * 100);
-};
-const saisieEuros = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
 
 // Plafonds par nuit d'exploitation : de 12 h à 12 h, heure de Paris (une soirée qui passe minuit compte pour une nuit)
 const plafond = (c: Pick<Carte, "effet" | "plafondJourCents" | "plafondJourTirages" | "plafondJourUtilisations">) => {
@@ -121,8 +96,11 @@ export default function PageCartesLieu() {
 }
 
 function Cartes() {
+  const [vue, setVue] = useState<"cartes" | "lots">("cartes");
+  const [associer, setAssocier] = useState(false);
   const [q, setQ] = useState("");
   const [lieuId, setLieuId] = useState("");
+  const [lotId, setLotId] = useState("");
   const [etat, setEtat] = useState("");
   const [page, setPage] = useState(1);
   const [formulaire, setFormulaire] = useState<{ carte?: Carte; uid?: string; lieuId?: number } | null>(null);
@@ -132,7 +110,7 @@ function Cartes() {
     setPage(1);
   };
   const recherche = useDeferredValue(q.trim());
-  const query = qs({ q: recherche || undefined, lieuId: lieuId || undefined, etat: etat || undefined, page });
+  const query = qs({ q: recherche || undefined, lieuId: lieuId || undefined, lotId: lotId || undefined, etat: etat || undefined, page });
   const { data, error, isPending, isFetching } = useQuery({
     queryKey: ["cartes-lieu", query],
     queryFn: () => api<{ total: number; page: number; parPage: number; lignes: Ligne[] }>(`/cartes-lieu${query}`),
@@ -143,6 +121,7 @@ function Cartes() {
     queryFn: () => api<Inconnue[]>(`/cartes-lieu/inconnues${qs({ lieuId: lieuId || undefined })}`),
   });
   const lieux = useQuery({ queryKey: ["lieux", "cartes"], queryFn: () => api<LieuListe[]>("/lieux?statut="), staleTime: 5 * 60_000 });
+  const lots = useQuery({ queryKey: ["cartes-lieu", "lots"], queryFn: () => api<Lot[]>("/cartes-lieu/lots") });
   const pages = data ? Math.max(1, Math.ceil(data.total / data.parPage)) : 1;
 
   return (
@@ -151,23 +130,56 @@ function Cartes() {
         titre="Cartes du lieu"
         sousTitre="Cartes sans contact (Mifare) acceptées par les bornes à la place d'une carte bancaire : elles débitent un solde ou offrent les tirages. Un clic sur une carte montre son historique."
         actions={
-          <Gate perm="cartes_lieu.edit">
-            <button type="button" className="bouton" onClick={() => setFormulaire({})}>
-              Enregistrer une carte
-            </button>
-          </Gate>
+          vue === "cartes" && (
+            <Gate perm="cartes_lieu.edit">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="bouton-second" onClick={() => setAssocier(true)}>Confier à un lieu</button>
+                <button type="button" className="bouton" onClick={() => setFormulaire({})}>Enregistrer une carte</button>
+              </div>
+            </Gate>
+          )
         }
       />
 
+      <div className="mb-4 flex gap-1" role="group" aria-label="Vue">
+        {([["cartes", "Cartes"], ["lots", "Lots"]] as const).map(([k, libelle]) => (
+          <button key={k} type="button" onClick={() => setVue(k)} className={`rounded-md px-3 py-2 text-sm ${vue === k ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink-2"}`}>
+            {libelle}
+          </button>
+        ))}
+      </div>
+
+      {vue === "lots" ? (
+        <LotsCartesLieu
+          lieux={lieux.data ?? []}
+          onVoirCartes={(id) => {
+            setLotId(String(id));
+            setLieuId("");
+            setEtat("");
+            setQ("");
+            setPage(1);
+            setVue("cartes");
+          }}
+        />
+      ) : (
+      <>
+
       <div className="mb-4 flex flex-wrap items-end justify-end gap-3">
         <label className="block w-full sm:w-48">
-          <span className="etiquette">UID ou nom</span>
-          <input className="champ" placeholder="04A1B2C3, Carte VIP…" value={q} onChange={(e) => changer(setQ)(e.target.value)} />
+          <span className="etiquette">Numéro, UID ou nom</span>
+          <input className="champ" placeholder="SZ-004127, 04A1B2C3…" value={q} onChange={(e) => changer(setQ)(e.target.value)} />
         </label>
         <div className="block w-full sm:w-48">
           <span className="etiquette">Lieu</span>
           <ChoixLieu id="cartes-lieu" lieux={lieux.data ?? []} valeur={lieuId} onChange={changer(setLieuId)} tous="Tous" />
         </div>
+        <label className="block w-full sm:w-48">
+          <span className="etiquette">Lot</span>
+          <select className="champ" value={lotId} onChange={(e) => changer(setLotId)(e.target.value)}>
+            <option value="">Tous</option>
+            {(lots.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.nom}</option>)}
+          </select>
+        </label>
         <label className="block w-full sm:w-48">
           <span className="etiquette">État</span>
           <select className="champ" value={etat} onChange={(e) => changer(setEtat)(e.target.value)}>
@@ -246,15 +258,16 @@ function Cartes() {
                   onClick={() => setDetail(c.id)}
                   tabIndex={0}
                   onKeyDown={(e) => e.key === "Enter" && setDetail(c.id)}
-                  aria-label={`Détail de la carte ${c.libelle ?? c.uid}`}
+                  aria-label={`Détail de la carte ${c.numero}`}
                 >
                   <td className="px-4 py-2.5">
-                    {c.libelle ?? <span className="text-ink-muted">Sans nom</span>}
-                    <span className="block font-mono text-xs text-ink-muted">{c.uid}</span>
+                    <span className="font-mono">{c.numero}</span>
+                    {c.libelle && <span className="ml-2">{c.libelle}</span>}
+                    <span className="block font-mono text-xs text-ink-muted">{c.uid}{c.lot ? ` · ${c.lot.nom}` : ""}</span>
                   </td>
                   <td className="px-4 py-2.5">{EFFETS[c.effet]}</td>
                   <td className="px-4 py-2.5 text-right">{c.effet === "DEBITE" ? euros(c.soldeCents) : "—"}</td>
-                  <td className="px-4 py-2.5">{c.lieu.enseigne}</td>
+                  <td className="px-4 py-2.5">{c.lieu?.enseigne ?? <span className="text-ink-muted">En stock</span>}</td>
                   <td className="px-4 py-2.5 text-ink-2">{plafond(c) ?? "—"}</td>
                   <td className="px-4 py-2.5">{c.expireLe ? jour(c.expireLe) : "—"}</td>
                   <td className="px-4 py-2.5 text-ink-2">
@@ -275,6 +288,15 @@ function Cartes() {
           <button type="button" className="bouton-second !py-1" disabled={page >= pages} onClick={() => setPage(page + 1)}>Suivantes →</button>
         </div>
       )}
+      </>
+      )}
+
+      <Modale titre="Confier des cartes en stock à un lieu" ouverte={associer} onFermer={() => setAssocier(false)}>
+        <p className="mb-3 text-sm text-ink-2">
+          Une plage de numéros imprimés. Pour un lot entier, passez par l&apos;onglet « Lots ». Une carte déjà à un autre lieu est refusée : remettez-la d&apos;abord en stock depuis sa fiche.
+        </p>
+        {associer && <AssocierCartes lieux={lieux.data ?? []} />}
+      </Modale>
 
       <Modale titre={formulaire?.carte ? "Modifier la carte" : "Enregistrer une carte"} ouverte={formulaire !== null} onFermer={() => setFormulaire(null)}>
         {formulaire && (
@@ -322,7 +344,7 @@ function FormulaireCarte({
   const [origineSolde, setOrigineSolde] = useState<Origine | "">("");
   const [uid, setUid] = useState(carte?.uid ?? uidInitial ?? "");
   const [libelle, setLibelle] = useState(carte?.libelle ?? "");
-  const [lieuId, setLieuId] = useState(String(carte?.lieu.id ?? lieuInitial ?? ""));
+  const [lieuId, setLieuId] = useState(String(carte?.lieu?.id ?? lieuInitial ?? ""));
   const [effet, setEffet] = useState<Effet>(carte?.effet ?? "DEBITE");
   const [solde, setSolde] = useState("");
   const [plafondEuros, setPlafondEuros] = useState(saisieEuros(carte?.plafondJourCents ?? null));
@@ -366,7 +388,7 @@ function FormulaireCarte({
         enregistrer.mutate({
           ...(carte ? {} : { uid, soldeInitialCents: soldeCents, origineSolde: soldeCents ? origineSolde : null }),
           libelle: libelle.trim() || null,
-          lieuId: Number(lieuId),
+          lieuId: lieuId ? Number(lieuId) : null,
           effet,
           plafondJourCents: plafondCents,
           plafondJourTirages: effet === "OFFERT" && plafondTirages ? Number(plafondTirages) : null,
@@ -397,10 +419,18 @@ function FormulaireCarte({
           <input className="champ" maxLength={120} placeholder="Carte VIP, Personnel bar…" value={libelle} onChange={(e) => setLibelle(e.target.value)} />
         </label>
       </div>
-      <div className="block">
-        <span className="etiquette">Lieu *</span>
-        <ChoixLieu id="carte-lieu" lieux={lieux} valeur={lieuId} onChange={setLieuId} tous="Choisir un lieu" />
-      </div>
+      {carte?.lieu ? (
+        // Le lieu d'une carte ne change que depuis le stock (avenant « gestion des cartes », § 3), geste tracé
+        <p className="text-sm">
+          <span className="etiquette">Lieu</span>
+          {carte.lieu.enseigne} <span className="text-xs text-ink-2">· pour la confier à un autre lieu, remettez-la d&apos;abord en stock depuis sa fiche.</span>
+        </p>
+      ) : (
+        <div className="block">
+          <span className="etiquette">Lieu *</span>
+          <ChoixLieu id="carte-lieu" lieux={lieux} valeur={lieuId} onChange={setLieuId} tous={carte ? "En stock (refusée par toutes les bornes)" : "Choisir un lieu"} />
+        </div>
+      )}
 
       <fieldset className="space-y-2">
         <legend className="etiquette">Effet *</legend>
@@ -452,7 +482,7 @@ function FormulaireCarte({
       {erreurSaisie && <p className="text-sm text-bad">{erreurSaisie}</p>}
       {enregistrer.error && <Erreur erreur={enregistrer.error} />}
       <div className="flex flex-wrap items-center gap-2">
-        <button className="bouton" disabled={enregistrer.isPending || !lieuId}>{enregistrer.isPending ? "Enregistrement…" : "Enregistrer"}</button>
+        <button className="bouton" disabled={enregistrer.isPending || (!carte && !lieuId)}>{enregistrer.isPending ? "Enregistrement…" : "Enregistrer"}</button>
         {serie.length > 0 && (
           <button type="button" className="bouton-second" onClick={onFermer}>Terminer</button>
         )}
@@ -482,6 +512,9 @@ function FormulaireCarte({
 }
 
 interface Detail extends Carte {
+  /** Jeton du QR code imprimé au dos : mène à la page de la carte, sans lien avec l'UID */
+  jeton: string;
+  historique: { id: string; le: string; action: string; par: { prenom: string | null; nom: string | null } | null; lieu: string | null; soldeRetireCents: number | null }[];
   creePar: { prenom: string | null; nom: string | null } | null;
   aujourdhui: { cents: number; tirages: number; utilisations: number };
   utilisations: {
@@ -508,6 +541,16 @@ interface Detail extends Carte {
 
 const nomDe = (p: { prenom: string | null; nom: string | null } | null) => (p ? [p.prenom, p.nom].filter(Boolean).join(" ") : "");
 
+/** Gestes tracés sur une carte (entrée, lieu, stock, désactivation) */
+const geste = (g: Detail["historique"][number]) =>
+  ({
+    ENTREE: g.lieu ? `Entrée, confiée au lieu « ${g.lieu} »` : "Entrée en stock",
+    LIEU: `Confiée au lieu « ${g.lieu ?? "?"} »`,
+    STOCK: `Remise en stock${g.lieu ? ` (quitte « ${g.lieu} »)` : ""}${g.soldeRetireCents ? `, solde de ${euros(g.soldeRetireCents)} remis à zéro` : ""}`,
+    DESACTIVATION: "Désactivée",
+    REACTIVATION: "Réactivée",
+  })[g.action] ?? g.action;
+
 function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) => void }) {
   const client = useQueryClient();
   const { data: c, error } = useQuery({ queryKey: ["cartes-lieu", "detail", id], queryFn: () => api<Detail>(`/cartes-lieu/${id}`) });
@@ -515,20 +558,34 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
     mutationFn: (actif: boolean) => api(`/cartes-lieu/${id}/desactiver`, { method: "POST", json: { actif } }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["cartes-lieu"] }),
   });
+  const [versStock, setVersStock] = useState(false);
+  const [remettreAZero, setRemettreAZero] = useState(false);
+  const stocker = useMutation({
+    mutationFn: () => api(`/cartes-lieu/${id}/stock`, { method: "POST", json: { remettreAZero } }),
+    onSuccess: () => {
+      setVersStock(false);
+      setRemettreAZero(false);
+      client.invalidateQueries({ queryKey: ["cartes-lieu"] });
+    },
+  });
   if (error) return <Erreur erreur={error} />;
   if (!c) return <Chargement />;
   const p = plafond(c);
   return (
     <div className="space-y-4 text-sm">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-xl font-semibold">{c.libelle ?? "Carte sans nom"}</span>
+        <span className="font-mono text-xl font-semibold">{c.numero}</span>
+        {c.libelle && <span className="text-xl">{c.libelle}</span>}
         <Badge ton={ETATS[c.etat].ton}>{ETATS[c.etat].libelle}</Badge>
         {c.effet === "DEBITE" && <span className="ml-auto text-2xl font-semibold tabular">{euros(c.soldeCents)}</span>}
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        <dt className="text-ink-2">UID</dt><dd className="font-mono">{c.uid}</dd>
+        <dt className="text-ink-2">UID</dt><dd className="font-mono">{c.uid} <span className="font-sans text-xs text-ink-2">· jamais montré à un invité ni au lieu</span></dd>
+        <dt className="text-ink-2">QR code</dt><dd><span className="font-mono">{c.jeton}</span> <span className="text-xs text-ink-2">· jeton imprimé au dos, mènera à la page de la carte</span></dd>
+        {c.lot && (<><dt className="text-ink-2">Lot</dt><dd>{c.lot.nom}</dd></>)}
         <dt className="text-ink-2">Effet</dt><dd>{EFFETS[c.effet]}</dd>
-        <dt className="text-ink-2">Lieu</dt><dd><Link className="hover:underline" href={`/lieux/${c.lieu.id}`}>{c.lieu.enseigne}</Link> · acceptée sur ses bornes seulement</dd>
+        <dt className="text-ink-2">Lieu</dt>
+        <dd>{c.lieu ? <><Link className="hover:underline" href={`/lieux/${c.lieu.id}`}>{c.lieu.enseigne}</Link> · acceptée sur ses bornes seulement</> : "En stock : refusée par toutes les bornes"}</dd>
         <dt className="text-ink-2">Plafond</dt>
         <dd className="tabular">
           {p ?? "aucun"}
@@ -558,10 +615,44 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
               Désactiver la carte
             </button>
           )}
+          {c.lieu && !versStock && (
+            <button type="button" className="bouton-second" onClick={() => setVersStock(true)}>Remettre en stock</button>
+          )}
         </div>
         {basculer.error && <Erreur erreur={basculer.error} />}
+        {versStock && c.lieu && (
+          <div className="rounded-md border border-line p-3">
+            <p className="mb-2">La carte quitte « {c.lieu.enseigne} » et sera refusée par toutes les bornes jusqu&apos;à ce qu&apos;elle soit confiée à un lieu.</p>
+            {c.effet === "DEBITE" && c.soldeCents > 0 && (
+              <label className="mb-2 flex items-center gap-2">
+                <input type="checkbox" checked={remettreAZero} onChange={(e) => setRemettreAZero(e.target.checked)} />
+                Remettre le solde de {euros(c.soldeCents)} à zéro (retrait tracé) ; sinon il est gardé
+              </label>
+            )}
+            <div className="flex gap-2">
+              <button type="button" className="bouton" disabled={stocker.isPending} onClick={() => stocker.mutate()}>Remettre en stock</button>
+              <button type="button" className="bouton-second" onClick={() => setVersStock(false)}>Annuler</button>
+            </div>
+            {stocker.error && <Erreur erreur={stocker.error} />}
+          </div>
+        )}
         {c.effet === "DEBITE" && <Mouvement id={id} />}
       </Gate>
+
+      {c.historique.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-xs font-medium text-ink-2">Historique de la carte</h3>
+          <ul>
+            {c.historique.map((g) => (
+              <li key={g.id} className="flex flex-wrap gap-x-3 border-t border-line py-1.5">
+                <span className="tabular text-ink-2">{dateHeure(g.le)}</span>
+                <span>{geste(g)}</span>
+                {g.par && <span className="text-xs text-ink-2">{nomDe(g.par)}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div>
         <h3 className="mb-1 text-xs font-medium text-ink-2">Utilisations ({c.utilisations.length})</h3>
