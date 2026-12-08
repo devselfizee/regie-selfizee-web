@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qs, type LieuListe } from "@/lib/api";
 import { dateHeure, euros, jour, nombre } from "@/lib/format";
@@ -23,6 +23,27 @@ const ETATS: Record<Etat, { libelle: string; ton: "ok" | "neutre" | "crit" }> = 
 
 type Effet = "DEBITE" | "OFFERT";
 const EFFETS: Record<Effet, string> = { DEBITE: "Débite un solde", OFFERT: "Tirages offerts" };
+
+// Origine d'un crédit (avenant « gestion des cartes » du 07/12/2026, § 0 points 4 et 5) : seul « vendu » entre dans le CA
+type Origine = "VENDU" | "OFFERT" | "TEST";
+const ORIGINES: Record<Origine, string> = { VENDU: "Vendu", OFFERT: "Offert", TEST: "Test" };
+const AIDE_ORIGINE = "« Vendu » entre dans le CA (facturé au lieu) ; « Offert » et « Test » n'y entrent pas.";
+
+function ChoixOrigine({ nom, valeur, onChange }: { nom: string; valeur: Origine | ""; onChange: (o: Origine) => void }) {
+  return (
+    <fieldset>
+      <legend className="etiquette">Origine du crédit *</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {(Object.keys(ORIGINES) as Origine[]).map((o) => (
+          <label key={o} className="flex items-center gap-1.5 text-sm">
+            <input type="radio" name={nom} checked={valeur === o} onChange={() => onChange(o)} /> {ORIGINES[o]}
+          </label>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-ink-2">{AIDE_ORIGINE}</p>
+    </fieldset>
+  );
+}
 
 const RAISONS: Record<string, string> = {
   INCONNUE: "Carte inconnue",
@@ -262,6 +283,7 @@ function Cartes() {
             carte={formulaire.carte}
             uidInitial={formulaire.uid}
             lieuInitial={formulaire.lieuId}
+            onFermer={() => setFormulaire(null)}
             onFini={(id) => {
               setFormulaire(null);
               setDetail(id);
@@ -276,8 +298,28 @@ function Cartes() {
   );
 }
 
-function FormulaireCarte({ lieux, carte, uidInitial, lieuInitial, onFini }: { lieux: LieuListe[]; carte?: Carte; uidInitial?: string; lieuInitial?: number; onFini: (id: number) => void }) {
+// Enregistrer à la chaîne (avenant « gestion des cartes » du 07/12/2026, § 0 point 2) : à la création, la fenêtre reste
+// ouverte, l'UID se vide et reprend le focus, les autres champs restent. Un lecteur USB tape l'UID suivi d'Entrée : une
+// pile de cartes s'enregistre sans toucher la souris. En modification, la fenêtre se ferme sur la fiche de la carte.
+function FormulaireCarte({
+  lieux,
+  carte,
+  uidInitial,
+  lieuInitial,
+  onFini,
+  onFermer,
+}: {
+  lieux: LieuListe[];
+  carte?: Carte;
+  uidInitial?: string;
+  lieuInitial?: number;
+  onFini: (id: number) => void;
+  onFermer: () => void;
+}) {
   const client = useQueryClient();
+  const champUid = useRef<HTMLInputElement>(null);
+  const [serie, setSerie] = useState<{ id: number; uid: string }[]>([]);
+  const [origineSolde, setOrigineSolde] = useState<Origine | "">("");
   const [uid, setUid] = useState(carte?.uid ?? uidInitial ?? "");
   const [libelle, setLibelle] = useState(carte?.libelle ?? "");
   const [lieuId, setLieuId] = useState(String(carte?.lieu.id ?? lieuInitial ?? ""));
@@ -293,11 +335,16 @@ function FormulaireCarte({ lieux, carte, uidInitial, lieuInitial, onFini }: { li
     mutationFn: (corps: Record<string, unknown>) =>
       carte
         ? api(`/cartes-lieu/${carte.id}`, { method: "PATCH", json: corps }).then(() => ({ id: carte.id }))
-        : api<{ id: number }>("/cartes-lieu", { method: "POST", json: corps }),
+        : api<{ id: number; uid: string }>("/cartes-lieu", { method: "POST", json: corps }),
     onSuccess: (r) => {
       client.invalidateQueries({ queryKey: ["cartes-lieu"] });
-      onFini(r.id);
+      if (carte) return onFini(r.id);
+      setSerie((s) => [{ id: r.id, uid: "uid" in r ? r.uid : uid }, ...s]);
+      setUid("");
+      champUid.current?.focus();
     },
+    // Doublon ou UID refusé : l'UID reste sélectionné, la carte suivante passée au lecteur le remplace
+    onError: () => champUid.current?.select(),
   });
   return (
     <form
@@ -310,9 +357,13 @@ function FormulaireCarte({ lieux, carte, uidInitial, lieuInitial, onFini }: { li
           setErreurSaisie("Montant invalide : saisissez par exemple 20 ou 6,50.");
           return;
         }
+        if (soldeCents && !origineSolde) {
+          setErreurSaisie("Indiquez l'origine du solde de départ : vendu, offert ou test.");
+          return;
+        }
         setErreurSaisie(null);
         enregistrer.mutate({
-          ...(carte ? {} : { uid, soldeInitialCents: soldeCents }),
+          ...(carte ? {} : { uid, soldeInitialCents: soldeCents, origineSolde: soldeCents ? origineSolde : null }),
           libelle: libelle.trim() || null,
           lieuId: Number(lieuId),
           effet,
@@ -328,8 +379,10 @@ function FormulaireCarte({ lieux, carte, uidInitial, lieuInitial, onFini }: { li
         <label className="block">
           <span className="etiquette">UID de la carte *</span>
           <input
+            ref={champUid}
             className="champ font-mono uppercase"
             required
+            autoFocus={!carte}
             disabled={!!carte}
             placeholder="04A1B2C3"
             pattern="[0-9A-Fa-f: -]{8,29}"
@@ -365,6 +418,11 @@ function FormulaireCarte({ lieux, carte, uidInitial, lieuInitial, onFini }: { li
             <input className="champ" inputMode="decimal" placeholder="20" value={solde} onChange={(e) => setSolde(e.target.value)} />
           </label>
         )}
+        {effet === "DEBITE" && !carte && solde.trim() !== "" && centimes(solde) !== 0 && (
+          <div className="sm:col-span-2">
+            <ChoixOrigine nom="origine-solde" valeur={origineSolde} onChange={setOrigineSolde} />
+          </div>
+        )}
         {effet === "DEBITE" ? (
           <label className="block">
             <span className="etiquette">Plafond par nuit (€)</span>
@@ -392,7 +450,32 @@ function FormulaireCarte({ lieux, carte, uidInitial, lieuInitial, onFini }: { li
       {carte && <p className="text-xs text-ink-2">Le solde se modifie depuis la fiche de la carte (« Créditer » ou « Retirer »).</p>}
       {erreurSaisie && <p className="text-sm text-bad">{erreurSaisie}</p>}
       {enregistrer.error && <Erreur erreur={enregistrer.error} />}
-      <button className="bouton" disabled={enregistrer.isPending || !lieuId}>{enregistrer.isPending ? "Enregistrement…" : "Enregistrer"}</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="bouton" disabled={enregistrer.isPending || !lieuId}>{enregistrer.isPending ? "Enregistrement…" : "Enregistrer"}</button>
+        {serie.length > 0 && (
+          <button type="button" className="bouton-second" onClick={onFermer}>Terminer</button>
+        )}
+      </div>
+      {!carte && (
+        <p className="text-xs text-ink-2">
+          Après « Enregistrer », la fenêtre reste ouverte pour la carte suivante : l&apos;UID se vide, les autres champs restent. Avec un lecteur USB, passez les cartes l&apos;une après l&apos;autre.
+        </p>
+      )}
+      {serie.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-xs font-medium text-ink-2">
+            {serie.length} carte{serie.length > 1 ? "s" : ""} enregistrée{serie.length > 1 ? "s" : ""} dans cette série
+          </h3>
+          <ul className="max-h-40 overflow-y-auto text-sm">
+            {serie.map((s) => (
+              <li key={s.id} className="flex items-center justify-between border-t border-line py-1">
+                <span className="font-mono">{s.uid}</span>
+                <button type="button" className="text-xs text-accent hover:underline" onClick={() => onFini(s.id)}>Voir la fiche</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </form>
   );
 }
@@ -419,7 +502,7 @@ interface Detail extends Carte {
     annulationRaison: string | null;
     ventes: { id: string; transactionIdModule: string; statut: string; montantTtcCents: number }[];
   }[];
-  mouvements: { id: number; le: string; montantCents: number; soldeApresCents: number; note: string | null; par: { prenom: string | null; nom: string | null } | null }[];
+  mouvements: { id: number; le: string; montantCents: number; soldeApresCents: number; origine: Origine | null; note: string | null; par: { prenom: string | null; nom: string | null } | null }[];
 }
 
 const nomDe = (p: { prenom: string | null; nom: string | null } | null) => (p ? [p.prenom, p.nom].filter(Boolean).join(" ") : "");
@@ -543,6 +626,7 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
                   <th className="py-1.5 pr-3 font-medium">Date</th>
                   <th className="py-1.5 pr-3 text-right font-medium">Montant</th>
                   <th className="py-1.5 pr-3 text-right font-medium">Solde après</th>
+                  <th className="py-1.5 pr-3 font-medium">Origine</th>
                   <th className="py-1.5 font-medium">Note</th>
                 </tr>
               </thead>
@@ -552,6 +636,7 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
                     <td className="py-1.5 pr-3">{dateHeure(m.le)}{m.par && <span className="block text-xs text-ink-2">{nomDe(m.par)}</span>}</td>
                     <td className={`py-1.5 pr-3 text-right ${m.montantCents < 0 ? "text-bad" : ""}`}>{m.montantCents > 0 ? "+" : ""}{euros(m.montantCents)}</td>
                     <td className="py-1.5 pr-3 text-right">{euros(m.soldeApresCents)}</td>
+                    <td className="py-1.5 pr-3">{m.origine ? ORIGINES[m.origine] : <span className="text-ink-muted">—</span>}</td>
                     <td className="py-1.5 text-ink-2">{m.note ?? "—"}</td>
                   </tr>
                 ))}
@@ -571,18 +656,22 @@ function Mouvement({ id }: { id: number }) {
   const client = useQueryClient();
   const [montant, setMontant] = useState("");
   const [note, setNote] = useState("");
+  const [origine, setOrigine] = useState<Origine | "">("");
   const [erreurSaisie, setErreurSaisie] = useState<string | null>(null);
   const envoyer = useMutation({
-    mutationFn: (montantCents: number) => api(`/cartes-lieu/${id}/mouvement`, { method: "POST", json: { montantCents, note: note.trim() || null } }),
+    mutationFn: (montantCents: number) =>
+      api(`/cartes-lieu/${id}/mouvement`, { method: "POST", json: { montantCents, origine: montantCents > 0 ? origine : null, note: note.trim() || null } }),
     onSuccess: () => {
       setMontant("");
       setNote("");
+      setOrigine("");
       client.invalidateQueries({ queryKey: ["cartes-lieu"] });
     },
   });
   const soumettre = (signe: 1 | -1) => {
     const c = centimes(montant);
     if (!c || c <= 0) return setErreurSaisie("Saisissez un montant positif, par exemple 20 ou 6,50.");
+    if (signe > 0 && !origine) return setErreurSaisie("Indiquez l'origine du crédit : vendu, offert ou test.");
     setErreurSaisie(null);
     envoyer.mutate(signe * c);
   };
@@ -599,6 +688,10 @@ function Mouvement({ id }: { id: number }) {
         </label>
         <button type="button" className="bouton" disabled={envoyer.isPending} onClick={() => soumettre(1)}>Créditer</button>
         <button type="button" className="bouton-second" disabled={envoyer.isPending} onClick={() => soumettre(-1)}>Retirer</button>
+      </div>
+      <div className="mt-2">
+        <ChoixOrigine nom={`origine-credit-${id}`} valeur={origine} onChange={setOrigine} />
+        <p className="text-xs text-ink-2">L&apos;origine sert seulement pour « Créditer ».</p>
       </div>
       {erreurSaisie && <p className="mt-2 text-sm text-bad">{erreurSaisie}</p>}
       {envoyer.error && <Erreur erreur={envoyer.error} />}
