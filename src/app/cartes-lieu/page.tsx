@@ -102,7 +102,7 @@ const centimes = (s: string): number | null => {
 };
 const saisieEuros = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
 
-// Plafonds par nuit d'exploitation : de 6 h à 6 h, heure de Paris (une soirée qui passe minuit compte pour une nuit)
+// Plafonds par nuit d'exploitation : de 12 h à 12 h, heure de Paris (une soirée qui passe minuit compte pour une nuit)
 const plafond = (c: Pick<Carte, "effet" | "plafondJourCents" | "plafondJourTirages" | "plafondJourUtilisations">) => {
   const p = [
     c.effet === "DEBITE" && c.plafondJourCents != null ? euros(c.plafondJourCents) : null,
@@ -339,7 +339,8 @@ function FormulaireCarte({
     onSuccess: (r) => {
       client.invalidateQueries({ queryKey: ["cartes-lieu"] });
       if (carte) return onFini(r.id);
-      setSerie((s) => [{ id: r.id, uid: "uid" in r ? r.uid : uid }, ...s]);
+      const enregistre = (r as { uid?: string }).uid ?? uid.toUpperCase();
+      setSerie((s) => [{ id: r.id, uid: enregistre }, ...s]);
       setUid("");
       champUid.current?.focus();
     },
@@ -537,7 +538,7 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
             {` en ${c.aujourdhui.utilisations} utilisation${c.aujourdhui.utilisations > 1 ? "s" : ""}`}
           </span>
         </dd>
-        <dt className="text-ink-2">Valable jusqu&apos;au</dt><dd>{c.expireLe ? `${jour(c.expireLe)} (nuit comprise, jusqu'à 6 h le lendemain)` : "sans limite"}</dd>
+        <dt className="text-ink-2">Valable jusqu&apos;au</dt><dd>{c.expireLe ? `${jour(c.expireLe)} (nuit comprise, jusqu'à 12 h le lendemain)` : "sans limite"}</dd>
         <dt className="text-ink-2">Enregistrée</dt><dd>le {dateHeure(c.creeLe)}{c.creePar && ` par ${nomDe(c.creePar)}`}</dd>
         {c.notes && (<><dt className="text-ink-2">Notes</dt><dd className="whitespace-pre-line">{c.notes}</dd></>)}
       </dl>
