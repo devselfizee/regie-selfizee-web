@@ -128,10 +128,11 @@ export function GalerieMedias({ lieuId, evenementId }: { lieuId: number; eveneme
 
       <div className="flex flex-wrap items-end justify-end gap-3">
         {!evenementId && (
-          <label className="block w-48">
+          <label className="block w-56">
             <span className="etiquette">Événement</span>
             <select id="galerie-evenement" className="champ" value={evenement} onChange={(e) => changer(setEvenement)(e.target.value)}>
-              <option value="">Tous</option>
+              {/* Les photos des événements booth n'y sont pas : elles se lisent chez Booth, créneau par créneau (groupe plus bas) */}
+              <option value="">Tous les événements Régie</option>
               {r?.parEvenement.map((e) => (
                 <option key={e.id} value={e.id}>
                   {libelleEvenement(e)} ({e.total})
