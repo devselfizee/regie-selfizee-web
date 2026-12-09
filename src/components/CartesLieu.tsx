@@ -13,6 +13,7 @@ import { Badge, Chargement, EnTete, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { ChoixLieu } from "@/components/ChoixLieu";
 import { centimes, ChampValidite, ChampZone, ChoixOrigine, EFFETS, lireValidite, ORIGINES, saisieEuros, texteDuree, type Effet, type Origine, type UniteValidite, type Validite, type Zone, ZONES } from "@/components/cartesLieuCommun";
+import { EvolutionCartes } from "@/components/EvolutionCartes";
 import { AssocierCartes, LotsCartesLieu, type Lot } from "@/components/LotsCartesLieu";
 
 // Cartes sans contact du lieu (Mifare, avenant du 23/11/2026), page « Cartes du lieu » et onglet « Cartes » de la fiche
@@ -201,6 +202,7 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
       {lieuFixe ? (
         <>
           <ChiffresCartes lieuId={lieuFixe} />
+          <EvolutionCartes lieuId={lieuFixe} />
           <div className="mb-4 flex justify-end">{actions}</div>
         </>
       ) : (
