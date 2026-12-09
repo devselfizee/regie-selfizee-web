@@ -71,3 +71,27 @@ export function ChampValidite({ duree, unite, onDuree, onUnite, effet }: { duree
     </div>
   );
 }
+
+/** Zone de validité (avenant « gestion des cartes », § 4 bis) : où la carte est acceptée */
+export type Zone = "LIEU" | "GROUPE" | "RESEAU";
+export const ZONES: Record<Zone, string> = { LIEU: "Ce lieu seulement", GROUPE: "Les lieux de son entreprise", RESEAU: "Tout le réseau Selfizee" };
+
+export function ChampZone({ valeur, onChange }: { valeur: Zone; onChange: (z: Zone) => void }) {
+  return (
+    <label className="block">
+      <span className="etiquette">Où la carte est valable</span>
+      <select className="champ" value={valeur} onChange={(e) => onChange(e.target.value as Zone)}>
+        {(Object.keys(ZONES) as Zone[]).map((z) => (
+          <option key={z} value={z}>{ZONES[z]}</option>
+        ))}
+      </select>
+      <span className="mt-1 block text-xs text-ink-2">
+        {valeur === "LIEU"
+          ? "Prépayées vendues au lieu, personnel, forfaits : le lieu ne veut pas qu'elles servent ailleurs."
+          : valeur === "GROUPE"
+            ? "Chaîne ou franchise : tous les lieux de l'entreprise du lieu de la carte (fiche du lieu). Sans entreprise, ce lieu seulement."
+            : "Toutes les bornes installées dans un lieu. Une carte valable partout est plus exposée à la copie."}
+      </span>
+    </label>
+  );
+}

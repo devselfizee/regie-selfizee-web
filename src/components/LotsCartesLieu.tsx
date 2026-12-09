@@ -8,7 +8,7 @@ import { Gate } from "@/lib/perms";
 import { Chargement, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { ChoixLieu } from "@/components/ChoixLieu";
-import { centimes, ChampValidite, ChoixOrigine, EFFETS, lireValidite, ORIGINES, saisieEuros, texteDuree, type Effet, type Origine, type UniteValidite, type Validite } from "@/components/cartesLieuCommun";
+import { centimes, ChampValidite, ChampZone, ChoixOrigine, EFFETS, lireValidite, ORIGINES, saisieEuros, texteDuree, type Effet, type Origine, type UniteValidite, type Validite, type Zone, ZONES } from "@/components/cartesLieuCommun";
 
 // Lots de cartes du lieu (avenant « gestion des cartes » du 07/12/2026, § 2) : cartes commandées et imprimées ensemble.
 // Un lot porte les réglages communs (effet, solde de départ et son origine, plafonds, validité), recopiés sur chaque
@@ -28,6 +28,7 @@ export interface Lot {
   validite: Validite | null;
   /** Mode B : cartes à activer par le lieu, le solde de départ étant leur valeur prévue */
   activationRequise: boolean;
+  zone: Zone;
   notes: string | null;
   creeLe: string;
   cartes: { total: number; stock: number; auLieu: number; desactivees: number };
@@ -45,6 +46,7 @@ function reglages(l: Lot) {
     l.plafondJourUtilisations != null ? `${pluriel(l.plafondJourUtilisations, "utilisation")} par nuit` : null,
     l.expireLe ? `jusqu'au ${jour(l.expireLe)}` : null,
     l.validite ? `valable ${texteDuree(l.validite)}` : null,
+    l.zone !== "LIEU" ? ZONES[l.zone].toLowerCase() : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -135,6 +137,7 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
   const [unite, setUnite] = useState<UniteValidite>(lot?.validite?.unite ?? "MOIS");
   const [notes, setNotes] = useState(lot?.notes ?? "");
   const [aActiver, setAActiver] = useState(lot?.activationRequise ?? false);
+  const [zone, setZone] = useState<Zone>(lot?.zone ?? "LIEU");
   const [erreurSaisie, setErreurSaisie] = useState<string | null>(null);
   const enregistrer = useMutation({
     mutationFn: (corps: Record<string, unknown>) =>
@@ -167,6 +170,7 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
           expireLe: expireLe || null,
           validite,
           activationRequise: aActiver,
+          zone,
           notes: notes.trim() || null,
         });
       }}
@@ -223,6 +227,7 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
           <input className="champ" type="date" value={expireLe} onChange={(e) => setExpireLe(e.target.value)} />
         </label>
         <ChampValidite duree={duree} unite={unite} onDuree={setDuree} onUnite={setUnite} effet={effet} />
+        <ChampZone valeur={zone} onChange={setZone} />
       </div>
       <label className="block">
         <span className="etiquette">Notes</span>

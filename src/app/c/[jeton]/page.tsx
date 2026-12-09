@@ -26,6 +26,9 @@ type Carte =
       valableJusquau: string | null;
       validite: string | null;
       offert: { plafondNuit: number | null; resteCeSoir: number | null } | null;
+      /** Où la carte marche : son lieu, les lieux de son groupe (lieuxGroupe), ou tous les lieux Selfizee */
+      zone: "LIEU" | "GROUPE" | "RESEAU";
+      lieuxGroupe: string[] | null;
       passages: Passage[];
     };
 type Vue = "carte" | "comment" | "assistance" | "apropos" | "vieprivee";
@@ -185,6 +188,10 @@ function VueCarte({ carte, onAide }: { carte: Carte; onAide: () => void }) {
 function Comment({ carte }: { carte: Carte | null }) {
   const actif = carte?.etat === "active" ? carte : null;
   const lieu = carte ? `« ${carte.lieu} »` : "le lieu où tu l'as reçue";
+  const ou =
+    actif?.zone === "RESEAU" ? "Dans tous les lieux équipés de photos Selfizee."
+    : actif?.zone === "GROUPE" && actif.lieuxGroupe?.length ? `Dans ces lieux : ${actif.lieuxGroupe.join(", ")}.`
+    : `Aux appareils Selfizee de ${lieu}.`;
   return (
     <>
       <h1 className={s.titre}>Comment ça marche</h1>
@@ -197,7 +204,7 @@ function Comment({ carte }: { carte: Carte | null }) {
       </div>
       <div className={`${s.bloc} ${s.faq}`}>
         <h2>Questions courantes</h2>
-        <details><summary>Où ma carte fonctionne-t-elle ?</summary><p>Aux appareils Selfizee de {lieu}. Le prix d&apos;une photo peut changer d&apos;un lieu à l&apos;autre.</p></details>
+        <details><summary>Où ma carte fonctionne-t-elle ?</summary><p>{ou} Le prix d&apos;une photo peut changer d&apos;un lieu à l&apos;autre.</p></details>
         <details>
           <summary>Combien de temps ma carte est-elle valable ?</summary>
           <p>

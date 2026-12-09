@@ -12,7 +12,7 @@ import { Kpi } from "@/components/Kpi";
 import { Badge, Chargement, EnTete, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { ChoixLieu } from "@/components/ChoixLieu";
-import { centimes, ChampValidite, ChoixOrigine, EFFETS, lireValidite, ORIGINES, saisieEuros, texteDuree, type Effet, type Origine, type UniteValidite, type Validite } from "@/components/cartesLieuCommun";
+import { centimes, ChampValidite, ChampZone, ChoixOrigine, EFFETS, lireValidite, ORIGINES, saisieEuros, texteDuree, type Effet, type Origine, type UniteValidite, type Validite, type Zone, ZONES } from "@/components/cartesLieuCommun";
 import { AssocierCartes, LotsCartesLieu, type Lot } from "@/components/LotsCartesLieu";
 
 // Cartes sans contact du lieu (Mifare, avenant du 23/11/2026), page « Cartes du lieu » et onglet « Cartes » de la fiche
@@ -57,6 +57,9 @@ export interface Carte {
   libelle: string | null;
   effet: Effet;
   soldeCents: number;
+  /** Part du solde venue d'un crédit offert ou de test */
+  soldeOffertCents: number;
+  zone: Zone;
   plafondJourCents: number | null;
   plafondJourTirages: number | null;
   plafondJourUtilisations: number | null;
@@ -106,7 +109,8 @@ const plafond = (c: Pick<Carte, "effet" | "plafondJourCents" | "plafondJourTirag
 
 interface StatsCartes {
   cartes: { total: number; actives: number; desactivees: number; utilisees: number; aActiver: number; activees: number };
-  credit: { vendu: number; offert: number; test: number; sansOrigine: number; consomme: number; restant: number };
+  credit: { vendu: number; offert: number; test: number; sansOrigine: number; consomme: number; consommeOffert: number; restant: number; restantOffert: number };
+  horsLieu: { ailleursCents: number; ailleurs: number; exterieuresCents: number; exterieures: number };
   tirages: { payes: number; offerts: number; utilisations: number };
 }
 
@@ -133,12 +137,12 @@ function ChiffresCartes({ lieuId }: { lieuId: number }) {
         courant={s.credit.vendu}
         detail={[offertTest ? `${euros(offertTest)} offert ou test, hors CA` : null, s.credit.sansOrigine ? `${euros(s.credit.sansOrigine)} sans origine (avant le 08/12/2026)` : null].filter(Boolean).join(" · ") || "Seul le crédit vendu entre dans le CA"}
       />
-      <Kpi libelle="Crédit consommé aux bornes" valeur={euros(s.credit.consomme)} courant={s.credit.consomme} detail={`${nombre(s.tirages.payes)} tirage${s.tirages.payes > 1 ? "s" : ""} payé${s.tirages.payes > 1 ? "s" : ""} par carte`} />
+      <Kpi libelle="Crédit consommé aux bornes" valeur={euros(s.credit.consomme)} courant={s.credit.consomme} detail={[`${nombre(s.tirages.payes)} tirage${s.tirages.payes > 1 ? "s" : ""} payé${s.tirages.payes > 1 ? "s" : ""} par carte`, s.credit.consommeOffert ? `dont ${euros(s.credit.consommeOffert)} de crédit offert` : null, s.horsLieu.exterieures ? `dont ${euros(s.horsLieu.exterieuresCents)} par ${nombre(s.horsLieu.exterieures)} passage${s.horsLieu.exterieures > 1 ? "s" : ""} de cartes d'autres lieux` : null, s.horsLieu.ailleurs ? `cartes du lieu utilisées ailleurs : ${euros(s.horsLieu.ailleursCents)} (${nombre(s.horsLieu.ailleurs)} passage${s.horsLieu.ailleurs > 1 ? "s" : ""})` : null].filter(Boolean).join(" · ")} />
       <Kpi
         libelle="Crédit restant"
         valeur={euros(s.credit.restant)}
         courant={s.credit.restant}
-        detail={s.tirages.offerts ? `${nombre(s.tirages.offerts)} tirage${s.tirages.offerts > 1 ? "s" : ""} offert${s.tirages.offerts > 1 ? "s" : ""} par carte (personnel)` : "Sur les cartes actives du lieu"}
+        detail={[s.credit.restantOffert ? `dont ${euros(s.credit.restantOffert)} de crédit offert` : null, s.tirages.offerts ? `${nombre(s.tirages.offerts)} tirage${s.tirages.offerts > 1 ? "s" : ""} offert${s.tirages.offerts > 1 ? "s" : ""} par carte (personnel)` : null].filter(Boolean).join(" · ") || "Sur les cartes actives du lieu"}
       />
     </div>
   );
@@ -445,6 +449,7 @@ function FormulaireCarte({
   const [expireLe, setExpireLe] = useState(carte?.expireLe ?? "");
   const [duree, setDuree] = useState(carte?.validite ? String(carte.validite.duree) : "");
   const [unite, setUnite] = useState<UniteValidite>(carte?.validite?.unite ?? "MOIS");
+  const [zone, setZone] = useState<Zone>(carte?.zone ?? "LIEU");
   const [notes, setNotes] = useState(carte?.notes ?? "");
   const [erreurSaisie, setErreurSaisie] = useState<string | null>(null);
   const enregistrer = useMutation({
@@ -494,6 +499,7 @@ function FormulaireCarte({
           plafondJourUtilisations: plafondUtilisations ? Number(plafondUtilisations) : null,
           expireLe: expireLe || null,
           validite,
+          zone,
           notes: notes.trim() || null,
         });
       }}
@@ -584,6 +590,7 @@ function FormulaireCarte({
           <input className="champ" type="date" value={expireLe} onChange={(e) => setExpireLe(e.target.value)} />
         </label>
         <ChampValidite duree={duree} unite={unite} onDuree={setDuree} onUnite={setUnite} effet={effet} />
+        <ChampZone valeur={zone} onChange={setZone} />
       </div>
       {carte?.validiteDebutLe && <p className="text-xs text-ink-2">Validité commencée le {dateHeure(carte.validiteDebutLe)} : une nouvelle durée compte depuis ce jour-là.</p>}
       <label className="block">
@@ -629,6 +636,8 @@ interface Detail extends Carte {
   historique: { id: string; le: string; action: string; par: { prenom: string | null; nom: string | null } | null; lieu: string | null; soldeRetireCents: number | null; valeurCents: number | null }[];
   creePar: { prenom: string | null; nom: string | null } | null;
   activeePar: { prenom: string | null; nom: string | null } | null;
+  /** Zone GROUPE : entreprise du lieu d'origine et ses lieux (vide : ce lieu seulement) */
+  groupe: { entreprise: string; lieux: string[] } | null;
   /** Messages laissés par l'invité depuis la page de la carte (vide pour un compte client) */
   messages: MessageInvite[];
   aujourdhui: { cents: number; tirages: number; utilisations: number };
@@ -762,7 +771,12 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
         <span className="font-mono text-xl font-semibold">{c.numero}</span>
         {c.libelle && <span className="text-xl">{c.libelle}</span>}
         <Badge ton={ETATS[c.etat].ton}>{ETATS[c.etat].libelle}</Badge>
-        {c.effet === "DEBITE" && <span className="ml-auto text-2xl font-semibold tabular">{euros(c.soldeCents)}</span>}
+        {c.effet === "DEBITE" && (
+          <span className="ml-auto text-right">
+            <span className="block text-2xl font-semibold tabular">{euros(c.soldeCents)}</span>
+            {c.soldeOffertCents > 0 && <span className="block text-xs text-ink-2">dont {euros(c.soldeOffertCents)} offerts (hors commission)</span>}
+          </span>
+        )}
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         {c.uid && (<><dt className="text-ink-2">UID</dt><dd className="font-mono">{c.uid} <span className="font-sans text-xs text-ink-2">· jamais montré à un invité ni au lieu</span></dd></>)}
@@ -774,7 +788,16 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
         {c.lot && (<><dt className="text-ink-2">Lot</dt><dd>{c.lot.nom}</dd></>)}
         <dt className="text-ink-2">Effet</dt><dd>{EFFETS[c.effet]}</dd>
         <dt className="text-ink-2">Lieu</dt>
-        <dd>{c.lieu ? <><Link className="hover:underline" href={`/lieux/${c.lieu.id}`}>{c.lieu.enseigne}</Link> · acceptée sur ses bornes seulement</> : "En stock : refusée par toutes les bornes"}</dd>
+        <dd>{c.lieu ? <><Link className="hover:underline" href={`/lieux/${c.lieu.id}`}>{c.lieu.enseigne}</Link> · lieu d&apos;origine</> : "En stock : refusée par toutes les bornes"}</dd>
+        <dt className="text-ink-2">Valable</dt>
+        <dd>
+          {ZONES[c.zone]}
+          {c.zone === "GROUPE" && (
+            <span className="block text-xs text-ink-2">
+              {c.groupe ? `${c.groupe.entreprise} : ${c.groupe.lieux.join(", ")}` : "Le lieu n'appartient à aucune entreprise : la carte ne marche que dans ce lieu."}
+            </span>
+          )}
+        </dd>
         <dt className="text-ink-2">Plafond</dt>
         <dd className="tabular">
           {p ?? "aucun"}
