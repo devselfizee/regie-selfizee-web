@@ -8,7 +8,7 @@ import { Gate } from "@/lib/perms";
 import { Chargement, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { ChoixLieu } from "@/components/ChoixLieu";
-import { centimes, ChoixOrigine, EFFETS, ORIGINES, saisieEuros, type Effet, type Origine } from "@/components/cartesLieuCommun";
+import { centimes, ChampValidite, ChoixOrigine, EFFETS, lireValidite, ORIGINES, saisieEuros, texteDuree, type Effet, type Origine, type UniteValidite, type Validite } from "@/components/cartesLieuCommun";
 
 // Lots de cartes du lieu (avenant « gestion des cartes » du 07/12/2026, § 2) : cartes commandées et imprimées ensemble.
 // Un lot porte les réglages communs (effet, solde de départ et son origine, plafonds, validité), recopiés sur chaque
@@ -25,6 +25,7 @@ export interface Lot {
   plafondJourTirages: number | null;
   plafondJourUtilisations: number | null;
   expireLe: string | null;
+  validite: Validite | null;
   notes: string | null;
   creeLe: string;
   cartes: { total: number; stock: number; auLieu: number; desactivees: number };
@@ -40,6 +41,7 @@ function reglages(l: Lot) {
     l.plafondJourTirages != null ? `${pluriel(l.plafondJourTirages, "tirage")} par nuit` : null,
     l.plafondJourUtilisations != null ? `${pluriel(l.plafondJourUtilisations, "utilisation")} par nuit` : null,
     l.expireLe ? `jusqu'au ${jour(l.expireLe)}` : null,
+    l.validite ? `valable ${texteDuree(l.validite)}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -126,6 +128,8 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
   const [plafondTirages, setPlafondTirages] = useState(lot?.plafondJourTirages != null ? String(lot.plafondJourTirages) : "");
   const [plafondUtilisations, setPlafondUtilisations] = useState(lot?.plafondJourUtilisations != null ? String(lot.plafondJourUtilisations) : "");
   const [expireLe, setExpireLe] = useState(lot?.expireLe ?? "");
+  const [duree, setDuree] = useState(lot?.validite ? String(lot.validite.duree) : "");
+  const [unite, setUnite] = useState<UniteValidite>(lot?.validite?.unite ?? "MOIS");
   const [notes, setNotes] = useState(lot?.notes ?? "");
   const [erreurSaisie, setErreurSaisie] = useState<string | null>(null);
   const enregistrer = useMutation({
@@ -145,6 +149,8 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
         const plafondCents = effet === "DEBITE" && plafondEuros.trim() ? centimes(plafondEuros) : null;
         if (soldeCents === null || soldeCents < 0 || (effet === "DEBITE" && plafondEuros.trim() && !plafondCents)) return setErreurSaisie("Montant invalide : saisissez par exemple 20 ou 6,50.");
         if (soldeCents && !origine) return setErreurSaisie("Indiquez l'origine du solde de départ : vendu, offert ou test.");
+        const validite = lireValidite(duree, unite);
+        if (validite === "invalide") return setErreurSaisie("Durée de validité invalide : 1 à 120 mois, ou 1 à 3 650 nuits.");
         setErreurSaisie(null);
         enregistrer.mutate({
           nom: nom.trim(),
@@ -155,6 +161,7 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
           plafondJourTirages: effet === "OFFERT" && plafondTirages ? Number(plafondTirages) : null,
           plafondJourUtilisations: plafondUtilisations ? Number(plafondUtilisations) : null,
           expireLe: expireLe || null,
+          validite,
           notes: notes.trim() || null,
         });
       }}
@@ -203,6 +210,7 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
           <span className="etiquette">Valable jusqu&apos;au</span>
           <input className="champ" type="date" value={expireLe} onChange={(e) => setExpireLe(e.target.value)} />
         </label>
+        <ChampValidite duree={duree} unite={unite} onDuree={setDuree} onUnite={setUnite} effet={effet} />
       </div>
       <label className="block">
         <span className="etiquette">Notes</span>

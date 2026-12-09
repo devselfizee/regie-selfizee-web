@@ -33,3 +33,41 @@ export const centimes = (s: string): number | null => {
   return Math.round(Number(v) * 100);
 };
 export const saisieEuros = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
+
+// Validité relative (avenant « gestion des cartes », point 9) : « 12 mois », « 1 nuit » (la soirée)… à partir du premier
+// crédit reçu au lieu, ou de l'arrivée au lieu pour une carte de tirages offerts
+export type UniteValidite = "NUITS" | "MOIS";
+export interface Validite {
+  duree: number;
+  unite: UniteValidite;
+}
+
+/** « 12 mois », « 1 nuit (la soirée) » */
+export const texteDuree = (v: Validite) =>
+  v.unite === "MOIS" ? `${v.duree} mois` : v.duree === 1 ? "1 nuit (la soirée)" : `${v.duree} nuits`;
+
+/** Saisie → durée, null (aucune) ou "invalide" */
+export function lireValidite(duree: string, unite: UniteValidite): Validite | null | "invalide" {
+  if (!duree.trim()) return null;
+  const n = Number(duree);
+  if (!Number.isInteger(n) || n < 1 || n > (unite === "MOIS" ? 120 : 3650)) return "invalide";
+  return { duree: n, unite };
+}
+
+export function ChampValidite({ duree, unite, onDuree, onUnite, effet }: { duree: string; unite: UniteValidite; onDuree: (v: string) => void; onUnite: (u: UniteValidite) => void; effet: Effet }) {
+  return (
+    <div className="block">
+      <label htmlFor="validite-duree" className="etiquette">Durée de validité</label>
+      <div className="flex gap-2">
+        <input id="validite-duree" className="champ w-24" type="number" min={1} max={unite === "MOIS" ? 120 : 3650} placeholder="Aucune" value={duree} onChange={(e) => onDuree(e.target.value)} />
+        <select className="champ" aria-label="Unité de la durée" value={unite} onChange={(e) => onUnite(e.target.value as UniteValidite)}>
+          <option value="MOIS">mois</option>
+          <option value="NUITS">nuit(s)</option>
+        </select>
+      </div>
+      <p className="mt-1 text-xs text-ink-2">
+        {effet === "OFFERT" ? "À partir de l'arrivée de la carte au lieu." : "À partir du premier crédit reçu au lieu (une carte vierge n'a pas commencé)."} 1 nuit : la soirée seulement.
+      </p>
+    </div>
+  );
+}

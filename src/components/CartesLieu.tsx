@@ -12,7 +12,7 @@ import { Kpi } from "@/components/Kpi";
 import { Badge, Chargement, EnTete, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { ChoixLieu } from "@/components/ChoixLieu";
-import { centimes, ChoixOrigine, EFFETS, ORIGINES, saisieEuros, type Effet, type Origine } from "@/components/cartesLieuCommun";
+import { centimes, ChampValidite, ChoixOrigine, EFFETS, lireValidite, ORIGINES, saisieEuros, texteDuree, type Effet, type Origine, type UniteValidite, type Validite } from "@/components/cartesLieuCommun";
 import { AssocierCartes, LotsCartesLieu, type Lot } from "@/components/LotsCartesLieu";
 
 // Cartes sans contact du lieu (Mifare, avenant du 23/11/2026), page « Cartes du lieu » et onglet « Cartes » de la fiche
@@ -58,6 +58,12 @@ interface Carte {
   plafondJourTirages: number | null;
   plafondJourUtilisations: number | null;
   expireLe: string | null;
+  /** Validité relative : durée réglée, départ (vide tant qu'elle n'a pas commencé), dernière nuit */
+  validite: Validite | null;
+  validiteDebutLe: string | null;
+  validiteFinLe: string | null;
+  /** Fin effective : la plus proche de expireLe et de validiteFinLe */
+  finValidite: string | null;
   desactiveLe: string | null;
   notes: string | null;
   /** Vide : carte en stock, refusée par toutes les bornes */
@@ -325,7 +331,10 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
                   <td className="px-4 py-2.5 text-right">{c.effet === "DEBITE" ? euros(c.soldeCents) : "—"}</td>
                   <td className="px-4 py-2.5">{c.lieu?.enseigne ?? <span className="text-ink-muted">En stock</span>}</td>
                   <td className="px-4 py-2.5 text-ink-2">{plafond(c) ?? "—"}</td>
-                  <td className="px-4 py-2.5">{c.expireLe ? jour(c.expireLe) : "—"}</td>
+                  <td className="px-4 py-2.5">
+                    {c.finValidite ? jour(c.finValidite) : "—"}
+                    {c.validite && !c.validiteDebutLe && <span className="block text-xs text-ink-muted">{texteDuree(c.validite)}, pas commencée</span>}
+                  </td>
                   <td className="px-4 py-2.5 text-ink-2">
                     {c.derniereUtilisation ? dateHeure(c.derniereUtilisation) : "—"}
                     {c.nbUtilisations > 0 && <span className="block text-xs">{nombre(c.nbUtilisations)} utilisation{c.nbUtilisations > 1 ? "s" : ""}</span>}
@@ -408,6 +417,8 @@ function FormulaireCarte({
   const [plafondTirages, setPlafondTirages] = useState(carte?.plafondJourTirages != null ? String(carte.plafondJourTirages) : "");
   const [plafondUtilisations, setPlafondUtilisations] = useState(carte?.plafondJourUtilisations != null ? String(carte.plafondJourUtilisations) : "");
   const [expireLe, setExpireLe] = useState(carte?.expireLe ?? "");
+  const [duree, setDuree] = useState(carte?.validite ? String(carte.validite.duree) : "");
+  const [unite, setUnite] = useState<UniteValidite>(carte?.validite?.unite ?? "MOIS");
   const [notes, setNotes] = useState(carte?.notes ?? "");
   const [erreurSaisie, setErreurSaisie] = useState<string | null>(null);
   const enregistrer = useMutation({
@@ -441,6 +452,11 @@ function FormulaireCarte({
           setErreurSaisie("Indiquez l'origine du solde de départ : vendu, offert ou test.");
           return;
         }
+        const validite = lireValidite(duree, unite);
+        if (validite === "invalide") {
+          setErreurSaisie("Durée de validité invalide : 1 à 120 mois, ou 1 à 3 650 nuits.");
+          return;
+        }
         setErreurSaisie(null);
         enregistrer.mutate({
           ...(carte ? {} : { uid, soldeInitialCents: soldeCents, origineSolde: soldeCents ? origineSolde : null }),
@@ -451,6 +467,7 @@ function FormulaireCarte({
           plafondJourTirages: effet === "OFFERT" && plafondTirages ? Number(plafondTirages) : null,
           plafondJourUtilisations: plafondUtilisations ? Number(plafondUtilisations) : null,
           expireLe: expireLe || null,
+          validite,
           notes: notes.trim() || null,
         });
       }}
@@ -530,7 +547,9 @@ function FormulaireCarte({
           <span className="etiquette">Valable jusqu&apos;au</span>
           <input className="champ" type="date" value={expireLe} onChange={(e) => setExpireLe(e.target.value)} />
         </label>
+        <ChampValidite duree={duree} unite={unite} onDuree={setDuree} onUnite={setUnite} effet={effet} />
       </div>
+      {carte?.validiteDebutLe && <p className="text-xs text-ink-2">Validité commencée le {dateHeure(carte.validiteDebutLe)} : une nouvelle durée compte depuis ce jour-là.</p>}
       <label className="block">
         <span className="etiquette">Notes</span>
         <textarea className="champ" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -654,7 +673,18 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
             {` en ${c.aujourdhui.utilisations} utilisation${c.aujourdhui.utilisations > 1 ? "s" : ""}`}
           </span>
         </dd>
-        <dt className="text-ink-2">Valable jusqu&apos;au</dt><dd>{c.expireLe ? `${jour(c.expireLe)} (nuit comprise, jusqu'à 12 h le lendemain)` : "sans limite"}</dd>
+        <dt className="text-ink-2">Valable jusqu&apos;au</dt>
+        <dd>
+          {c.finValidite ? `${jour(c.finValidite)} (nuit comprise, jusqu'à 12 h le lendemain)` : c.validite ? "pas encore commencée" : "sans limite"}
+          {(c.expireLe || c.validite) && (
+            <span className="block text-xs text-ink-2">
+              {[
+                c.expireLe ? `date fixe : ${jour(c.expireLe)}` : null,
+                c.validite ? `durée : ${texteDuree(c.validite)}${c.validiteDebutLe ? `, depuis le ${dateHeure(c.validiteDebutLe)}` : c.effet === "OFFERT" ? ", à partir de l'arrivée au lieu" : ", à partir du premier crédit au lieu"}` : null,
+              ].filter(Boolean).join(" · ")}
+            </span>
+          )}
+        </dd>
         <dt className="text-ink-2">Enregistrée</dt><dd>le {dateHeure(c.creeLe)}{c.creePar && ` par ${nomDe(c.creePar)}`}</dd>
         {c.notes && (<><dt className="text-ink-2">Notes</dt><dd className="whitespace-pre-line">{c.notes}</dd></>)}
       </dl>
