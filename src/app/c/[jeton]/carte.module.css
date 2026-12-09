@@ -1,0 +1,73 @@
+/* Page de l'invité d'une carte du lieu : maquette cartes-lieu-v1.html (07/12/2026), écrans de la carte et pages d'aide.
+   Mêmes couleurs que « Mes photos » (nuit, jaune à ombre rose, boutons pilule). */
+.page {
+  --paper: #0f0918;
+  --paper-2: #2b1d44;
+  --ink: #f7f1ff;
+  --muted: #cbbfe0;
+  --line: rgba(247, 241, 255, 0.26);
+  --jaune: #ffe14d;
+  --rose: #ff3da8;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--f-body), system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color-scheme: dark;
+}
+.main { max-width: 480px; margin: 0 auto; padding: 22px 18px 40px; }
+.top { display: flex; justify-content: center; margin-bottom: 18px; }
+.top img { height: 28px; width: auto; display: block; }
+.pass {
+  position: relative; border-radius: 22px; padding: 22px 22px 20px; margin-bottom: 18px; overflow: hidden;
+  background: linear-gradient(135deg, #3b2363 0%, #1d1233 60%, #4a1840 100%); border: 1px solid var(--line);
+}
+.passTitre { font-family: var(--f-display), "Arial Black", sans-serif; font-weight: 900; font-size: 30px; line-height: 0.95; text-transform: uppercase; color: var(--jaune); text-shadow: 3px 3px 0 var(--rose); margin: 0; }
+.poseMoi { position: absolute; top: 20px; right: 20px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.numero { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; color: var(--muted); margin-top: 14px; }
+.credit { margin-top: 18px; }
+.credit span { display: block; font-size: 13px; color: var(--muted); }
+.credit b { font-family: var(--f-display), "Arial Black", sans-serif; font-size: 40px; font-weight: 900; line-height: 1.05; }
+.credit small { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+.bloc { background: var(--paper-2); border-radius: 18px; padding: 18px; margin-bottom: 16px; }
+.bloc h2 { font-family: var(--f-display), "Arial Black", sans-serif; font-weight: 900; font-size: 16px; text-transform: uppercase; margin: 0 0 10px; }
+.bloc p { margin: 0 0 10px; color: var(--muted); }
+.bloc p:last-child { margin-bottom: 0; }
+.titre { font-family: var(--f-display), "Arial Black", sans-serif; font-weight: 900; font-size: 26px; line-height: 1.05; text-transform: uppercase; color: var(--jaune); text-shadow: 3px 3px 0 var(--rose); margin: 0 0 16px; }
+.etapes { list-style: none; padding: 0; margin: 0; counter-reset: e; }
+.etapes li { counter-increment: e; display: flex; gap: 12px; padding: 8px 0; }
+.etapes li::before { content: counter(e); flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--jaune); color: #1b1300; font-weight: 800; display: grid; place-items: center; }
+.etapes b { display: block; color: var(--ink); }
+.passages { list-style: none; padding: 0; margin: 0; }
+.passages li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.passages li:first-child { border-top: 0; }
+.passages small { display: block; color: var(--muted); font-size: 12px; }
+.plus { color: #8ff0b0; font-weight: 700; white-space: nowrap; }
+.moins { font-weight: 700; white-space: nowrap; }
+.faq details { border-top: 1px solid var(--line); padding: 10px 0; }
+.faq details:first-child { border-top: 0; }
+.faq summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.faq details p { margin: 8px 0 0; }
+.bouton {
+  display: block; width: 100%; padding: 15px 20px; border: 0; border-radius: 999px; background: var(--jaune); color: #1b1300;
+  box-shadow: 0 4px 0 #b89a00; font: 700 14px var(--f-display), "Arial Black", sans-serif; text-transform: uppercase;
+  cursor: pointer; text-align: center; text-decoration: none;
+}
+.bouton:active { transform: translateY(3px); box-shadow: 0 1px 0 #b89a00; }
+.bouton:disabled { opacity: 0.6; cursor: wait; }
+.bouton:focus-visible, .lien:focus-visible { outline: 3px solid var(--rose); outline-offset: 3px; }
+.clair { background: #fff; box-shadow: 0 4px 0 #b9b2c4; margin-top: 12px; }
+.lien { background: none; border: 0; padding: 0; color: var(--jaune); font: inherit; text-decoration: underline; cursor: pointer; }
+.champ { display: block; margin: 0 0 12px; }
+.champ span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.champ input, .champ textarea {
+  width: 100%; padding: 12px 14px; border: 0; border-radius: 12px; background: #fff; color: #1b1300;
+  font: 600 16px var(--f-body), system-ui, sans-serif; outline: 3px solid transparent;
+}
+.champ input:focus, .champ textarea:focus { outline-color: var(--rose); }
+.erreur { color: #ff8fcf; font-weight: 600; margin: 0 0 12px; }
+.envoye { padding: 16px; border: 2px dashed var(--jaune); border-radius: 14px; }
+.pied { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin-top: 26px; font-size: 13px; }
+.pied button { background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline; padding: 0; }
+.pied button[aria-current="page"] { color: var(--ink); text-decoration: none; font-weight: 600; }

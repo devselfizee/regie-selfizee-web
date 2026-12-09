@@ -263,6 +263,8 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
         </label>
       </div>
 
+      {!client && !lieuFixe && <MessagesInvites onCarte={setDetail} />}
+
       {inconnues.data && inconnues.data.length > 0 && (
         <div className="carte mb-4 p-4 text-sm">
           <h2 className="font-medium">Cartes présentées mais pas encore enregistrées</h2>
@@ -627,6 +629,8 @@ interface Detail extends Carte {
   historique: { id: string; le: string; action: string; par: { prenom: string | null; nom: string | null } | null; lieu: string | null; soldeRetireCents: number | null; valeurCents: number | null }[];
   creePar: { prenom: string | null; nom: string | null } | null;
   activeePar: { prenom: string | null; nom: string | null } | null;
+  /** Messages laissés par l'invité depuis la page de la carte (vide pour un compte client) */
+  messages: MessageInvite[];
   aujourdhui: { cents: number; tirages: number; utilisations: number };
   utilisations: {
     id: string;
@@ -648,6 +652,68 @@ interface Detail extends Carte {
     ventes: { id: string; transactionIdModule: string; statut: string; montantTtcCents: number }[];
   }[];
   mouvements: { id: number; le: string; montantCents: number; soldeApresCents: number; origine: Origine | null; note: string | null; par: { prenom: string | null; nom: string | null } | null }[];
+}
+
+interface MessageInvite {
+  id: number;
+  email: string;
+  sujet: string | null;
+  message: string;
+  createdAt: string;
+  traiteLe: string | null;
+  traitePar: { prenom: string | null; nom: string | null } | null;
+  carte?: { id: number; numero: string; lieu: { id: number; enseigne: string } | null };
+}
+
+const SUJETS: Record<string, string> = {
+  ne_passe_pas: "Carte qui ne passe pas",
+  pas_chargee: "Payé mais pas chargée",
+  photo: "Photo pas sortie",
+  perdue: "Carte perdue",
+  facture: "Facture",
+  autre: "Autre",
+};
+
+/** Un message d'invité, avec « Traité » / « Rouvrir » (droit cartes_lieu.edit) */
+function LigneMessage({ m, onCarte }: { m: MessageInvite; onCarte?: (id: number) => void }) {
+  const client = useQueryClient();
+  const traiter = useMutation({
+    mutationFn: (traite: boolean) => api(`/cartes-lieu/messages/${m.id}/traiter`, { method: "POST", json: { traite } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["cartes-lieu"] }),
+  });
+  return (
+    <li className="border-t border-line py-2">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <span className="tabular text-ink-2">{dateHeure(m.createdAt)}</span>
+        {m.carte && onCarte && (
+          <button type="button" className="font-mono text-accent hover:underline" onClick={() => onCarte(m.carte!.id)}>{m.carte.numero}</button>
+        )}
+        {m.carte?.lieu && <span className="text-ink-2">{m.carte.lieu.enseigne}</span>}
+        {m.sujet && <Badge ton="neutre">{SUJETS[m.sujet] ?? m.sujet}</Badge>}
+        <a className="text-accent hover:underline" href={`mailto:${m.email}`}>{m.email}</a>
+        <Gate perm="cartes_lieu.edit">
+          <button type="button" className="ml-auto text-xs text-accent hover:underline" disabled={traiter.isPending} onClick={() => traiter.mutate(!m.traiteLe)}>
+            {m.traiteLe ? "Rouvrir" : "Marquer traité"}
+          </button>
+        </Gate>
+      </div>
+      <p className="mt-1 whitespace-pre-line">{m.message}</p>
+      {m.traiteLe && <p className="text-xs text-ink-2">Traité le {dateHeure(m.traiteLe)}{m.traitePar && ` par ${nomDe(m.traitePar)}`}</p>}
+    </li>
+  );
+}
+
+/** Messages des invités pas encore traités (page Assistance de la carte), en tête de la page Cartes du lieu */
+function MessagesInvites({ onCarte }: { onCarte: (id: number) => void }) {
+  const { data } = useQuery({ queryKey: ["cartes-lieu", "messages"], queryFn: () => api<MessageInvite[]>("/cartes-lieu/messages") });
+  if (!data?.length) return null;
+  return (
+    <div className="carte mb-4 p-4 text-sm">
+      <h2 className="font-medium">Messages des invités à traiter ({data.length})</h2>
+      <p className="mb-1 text-xs text-ink-2">Envoyés depuis la page de la carte (QR code). Répondez par e-mail, puis marquez le message traité.</p>
+      <ul>{data.map((m) => <LigneMessage key={m.id} m={m} onCarte={onCarte} />)}</ul>
+    </div>
+  );
 }
 
 const nomDe = (p: { prenom: string | null; nom: string | null } | null) => (p ? [p.prenom, p.nom].filter(Boolean).join(" ") : "");
@@ -700,7 +766,11 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         {c.uid && (<><dt className="text-ink-2">UID</dt><dd className="font-mono">{c.uid} <span className="font-sans text-xs text-ink-2">· jamais montré à un invité ni au lieu</span></dd></>)}
-        <dt className="text-ink-2">QR code</dt><dd><span className="font-mono">{c.jeton}</span> <span className="text-xs text-ink-2">· jeton imprimé au dos, mènera à la page de la carte</span></dd>
+        <dt className="text-ink-2">QR code</dt>
+        <dd>
+          <span className="font-mono">{c.jeton}</span>{" "}
+          <a className="text-xs text-accent hover:underline" href={`/c/${c.jeton}`} target="_blank" rel="noreferrer">Page de l&apos;invité ↗</a>
+        </dd>
         {c.lot && (<><dt className="text-ink-2">Lot</dt><dd>{c.lot.nom}</dd></>)}
         <dt className="text-ink-2">Effet</dt><dd>{EFFETS[c.effet]}</dd>
         <dt className="text-ink-2">Lieu</dt>
@@ -797,6 +867,13 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
         )}
         {c.effet === "DEBITE" && !compteClient && <Mouvement id={id} />}
       </Gate>
+
+      {c.messages.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-xs font-medium text-ink-2">Messages de l&apos;invité ({c.messages.length})</h3>
+          <ul>{c.messages.map((m) => <LigneMessage key={m.id} m={m} />)}</ul>
+        </div>
+      )}
 
       {c.historique.length > 0 && (
         <div>
