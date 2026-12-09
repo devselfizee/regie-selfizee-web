@@ -26,6 +26,8 @@ export interface Lot {
   plafondJourUtilisations: number | null;
   expireLe: string | null;
   validite: Validite | null;
+  /** Mode B : cartes à activer par le lieu, le solde de départ étant leur valeur prévue */
+  activationRequise: boolean;
   notes: string | null;
   creeLe: string;
   cartes: { total: number; stock: number; auLieu: number; desactivees: number };
@@ -36,7 +38,8 @@ const pluriel = (n: number, mot: string) => `${nombre(n)} ${mot}${n > 1 ? "s" : 
 /** « 20,00 € de départ (vendu) · 4 utilisations par nuit · jusqu'au 31/12/2027 » */
 function reglages(l: Lot) {
   return [
-    l.effet === "DEBITE" ? (l.soldeInitialCents ? `${euros(l.soldeInitialCents)} de départ${l.origineSolde ? ` (${ORIGINES[l.origineSolde].toLowerCase()})` : ""}` : "sans crédit de départ") : null,
+    l.activationRequise ? "à activer par le lieu" : null,
+    l.effet === "DEBITE" ? (l.soldeInitialCents ? `${euros(l.soldeInitialCents)} ${l.activationRequise ? "à l'activation" : "de départ"}${l.origineSolde ? ` (${ORIGINES[l.origineSolde].toLowerCase()})` : ""}` : "sans crédit de départ") : null,
     l.plafondJourCents != null ? `${euros(l.plafondJourCents)} par nuit` : null,
     l.plafondJourTirages != null ? `${pluriel(l.plafondJourTirages, "tirage")} par nuit` : null,
     l.plafondJourUtilisations != null ? `${pluriel(l.plafondJourUtilisations, "utilisation")} par nuit` : null,
@@ -131,6 +134,7 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
   const [duree, setDuree] = useState(lot?.validite ? String(lot.validite.duree) : "");
   const [unite, setUnite] = useState<UniteValidite>(lot?.validite?.unite ?? "MOIS");
   const [notes, setNotes] = useState(lot?.notes ?? "");
+  const [aActiver, setAActiver] = useState(lot?.activationRequise ?? false);
   const [erreurSaisie, setErreurSaisie] = useState<string | null>(null);
   const enregistrer = useMutation({
     mutationFn: (corps: Record<string, unknown>) =>
@@ -162,6 +166,7 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
           plafondJourUtilisations: plafondUtilisations ? Number(plafondUtilisations) : null,
           expireLe: expireLe || null,
           validite,
+          activationRequise: aActiver,
           notes: notes.trim() || null,
         });
       }}
@@ -179,10 +184,17 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
           <input type="radio" name="effet-lot" checked={effet === "OFFERT"} onChange={() => setEffet("OFFERT")} /> Tirages offerts (personnel)
         </label>
       </fieldset>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={aActiver} onChange={(e) => setAActiver(e.target.checked)} />
+        <span>
+          À activer par le lieu (mode B)
+          <span className="block text-xs text-ink-2">Les cartes sont refusées aux bornes tant que le personnel du lieu ne les a pas activées ; leur valeur n&apos;est créditée qu&apos;à l&apos;activation.</span>
+        </span>
+      </label>
       <div className="grid gap-3 sm:grid-cols-2">
         {effet === "DEBITE" && (
           <label className="block">
-            <span className="etiquette">Solde de départ de chaque carte (€)</span>
+            <span className="etiquette">{aActiver ? "Valeur de chaque carte, créditée à l'activation (€)" : "Solde de départ de chaque carte (€)"}</span>
             <input className="champ" inputMode="decimal" placeholder="0 : carte vierge" value={solde} onChange={(e) => setSolde(e.target.value)} />
           </label>
         )}

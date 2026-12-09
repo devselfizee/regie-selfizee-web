@@ -6,7 +6,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api, qs, type LieuListe } from "@/lib/api";
 import { dateHeure, euros, jour, nombre } from "@/lib/format";
 import { STATUTS_PAIEMENT } from "@/components/RecapCommande";
-import { Gate } from "@/lib/perms";
+import { Gate, useDroits } from "@/lib/perms";
 import { estCompteClient } from "@/lib/auth";
 import { Kpi } from "@/components/Kpi";
 import { Badge, Chargement, EnTete, Erreur, Vide } from "@/components/Etat";
@@ -19,9 +19,11 @@ import { AssocierCartes, LotsCartesLieu, type Lot } from "@/components/LotsCarte
 // du lieu (lieuFixe). Cartes sans contact du lieu : la borne lit l'UID de la carte, la Régie décide
 // (carte connue, lieu, validité, tarifs, plafond de la nuit, solde) et débite le solde ou offre les tirages.
 
-type Etat = "stock" | "active" | "expiree" | "desactivee";
-const ETATS: Record<Etat, { libelle: string; ton: "ok" | "warn" | "neutre" | "crit" }> = {
+export type Etat = "stock" | "a_activer" | "active" | "expiree" | "desactivee";
+export const ETATS: Record<Etat, { libelle: string; ton: "ok" | "warn" | "neutre" | "crit" }> = {
   stock: { libelle: "En stock", ton: "warn" },
+  // Mode B : confiée au lieu, refusée aux bornes tant que le personnel ne l'a pas activée
+  a_activer: { libelle: "À activer", ton: "warn" },
   active: { libelle: "Active", ton: "ok" },
   expiree: { libelle: "Expirée", ton: "neutre" },
   desactivee: { libelle: "Désactivée", ton: "crit" },
@@ -45,9 +47,10 @@ const ANNULATIONS: Record<string, string> = {
   arret_borne: "borne arrêtée pendant la vente",
 };
 
-interface Carte {
+export interface Carte {
   id: number;
-  uid: string;
+  /** Vide pour un compte client : l'UID n'est jamais montré au lieu */
+  uid: string | null;
   /** Numéro imprimé au dos : SZ-004127 */
   numero: string;
   lot: { id: number; nom: string } | null;
@@ -64,6 +67,11 @@ interface Carte {
   validiteFinLe: string | null;
   /** Fin effective : la plus proche de expireLe et de validiteFinLe */
   finValidite: string | null;
+  /** Mode B : carte à activer par le lieu, valeur créditée à l'activation */
+  activationRequise: boolean;
+  valeurActivationCents: number;
+  origineActivation: Origine | null;
+  activeeLe: string | null;
   desactiveLe: string | null;
   notes: string | null;
   /** Vide : carte en stock, refusée par toutes les bornes */
@@ -97,7 +105,7 @@ const plafond = (c: Pick<Carte, "effet" | "plafondJourCents" | "plafondJourTirag
 };
 
 interface StatsCartes {
-  cartes: { total: number; actives: number; desactivees: number; utilisees: number };
+  cartes: { total: number; actives: number; desactivees: number; utilisees: number; aActiver: number; activees: number };
   credit: { vendu: number; offert: number; test: number; sansOrigine: number; consomme: number; restant: number };
   tirages: { payes: number; offerts: number; utilisations: number };
 }
@@ -117,7 +125,7 @@ function ChiffresCartes({ lieuId }: { lieuId: number }) {
         libelle="Cartes du lieu"
         valeur={nombre(s.cartes.total)}
         courant={s.cartes.total}
-        detail={`${nombre(s.cartes.actives)} active${s.cartes.actives > 1 ? "s" : ""}, ${nombre(s.cartes.utilisees)} utilisée${s.cartes.utilisees > 1 ? "s" : ""} au moins une fois${s.cartes.desactivees ? `, ${nombre(s.cartes.desactivees)} désactivée${s.cartes.desactivees > 1 ? "s" : ""}` : ""}`}
+        detail={`${nombre(s.cartes.actives)} active${s.cartes.actives > 1 ? "s" : ""}, ${nombre(s.cartes.utilisees)} utilisée${s.cartes.utilisees > 1 ? "s" : ""} au moins une fois${s.cartes.aActiver ? `, ${nombre(s.cartes.aActiver)} à activer` : ""}${s.cartes.desactivees ? `, ${nombre(s.cartes.desactivees)} désactivée${s.cartes.desactivees > 1 ? "s" : ""}` : ""}`}
       />
       <Kpi
         libelle="Crédit vendu"
@@ -141,6 +149,7 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
   const client = estCompteClient();
   const [vue, setVue] = useState<"cartes" | "lots">("cartes");
   const [associer, setAssocier] = useState(false);
+  const [activer, setActiver] = useState(false);
   const [q, setQ] = useState("");
   const [lieuId, setLieuId] = useState(lieuFixe ? String(lieuFixe) : "");
   const [lotId, setLotId] = useState("");
@@ -167,15 +176,20 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
   const lots = useQuery({ queryKey: ["cartes-lieu", "lots"], queryFn: () => api<Lot[]>("/cartes-lieu/lots"), enabled: !client });
   const pages = data ? Math.max(1, Math.ceil(data.total / data.parPage)) : 1;
 
+  const a = useDroits();
   const actions = (
-    <Gate perm="cartes_lieu.edit">
-      {!client && (
-        <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2">
+      {(a("cartes_lieu.activer") || a("cartes_lieu.edit")) && (
+        <Link className="bouton-second" href="/cartes-lieu/activer">Activer une carte</Link>
+      )}
+      {a("cartes_lieu.edit") && !client && (
+        <>
+          {lieuFixe && <button type="button" className="bouton-second" onClick={() => setActiver(true)}>Activer un lot</button>}
           <button type="button" className="bouton-second" onClick={() => setAssocier(true)}>{lieuFixe ? "Associer des cartes" : "Confier à un lieu"}</button>
           <button type="button" className="bouton" onClick={() => setFormulaire(lieuFixe ? { lieuId: lieuFixe } : {})}>Enregistrer une carte</button>
-        </div>
+        </>
       )}
-    </Gate>
+    </div>
   );
 
   return (
@@ -325,7 +339,7 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
                   <td className="px-4 py-2.5">
                     <span className="font-mono">{c.numero}</span>
                     {c.libelle && <span className="ml-2">{c.libelle}</span>}
-                    <span className="block font-mono text-xs text-ink-muted">{c.uid}{c.lot ? ` · ${c.lot.nom}` : ""}</span>
+                    {(c.uid || c.lot) && <span className="block font-mono text-xs text-ink-muted">{[c.uid, c.lot?.nom].filter(Boolean).join(" · ")}</span>}
                   </td>
                   <td className="px-4 py-2.5">{EFFETS[c.effet]}</td>
                   <td className="px-4 py-2.5 text-right">{c.effet === "DEBITE" ? euros(c.soldeCents) : "—"}</td>
@@ -363,6 +377,15 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
         </p>
         {associer && <AssocierCartes lieux={lieux.data ?? []} lieuFixe={lieuFixe} lots={lieuFixe ? (lots.data ?? []) : undefined} />}
       </Modale>
+
+      {lieuFixe && (
+        <Modale titre="Activer des cartes du lieu" ouverte={activer} onFermer={() => setActiver(false)}>
+          <p className="mb-3 text-sm text-ink-2">
+            Les cartes à activer d&apos;un lot ou d&apos;une plage de numéros, déjà associées à ce lieu, sont activées d&apos;un coup : leur valeur prévue est créditée et entre dans le CA.
+          </p>
+          {activer && <ActiverLot lieuId={lieuFixe} lots={lots.data ?? []} />}
+        </Modale>
+      )}
 
       <Modale titre={formulaire?.carte ? "Modifier la carte" : "Enregistrer une carte"} ouverte={formulaire !== null} onFermer={() => setFormulaire(null)}>
         {formulaire && (
@@ -413,6 +436,7 @@ function FormulaireCarte({
   const [lieuId, setLieuId] = useState(String(carte?.lieu?.id ?? lieuInitial ?? ""));
   const [effet, setEffet] = useState<Effet>(carte?.effet ?? "DEBITE");
   const [solde, setSolde] = useState("");
+  const [aActiver, setAActiver] = useState(false);
   const [plafondEuros, setPlafondEuros] = useState(saisieEuros(carte?.plafondJourCents ?? null));
   const [plafondTirages, setPlafondTirages] = useState(carte?.plafondJourTirages != null ? String(carte.plafondJourTirages) : "");
   const [plafondUtilisations, setPlafondUtilisations] = useState(carte?.plafondJourUtilisations != null ? String(carte.plafondJourUtilisations) : "");
@@ -449,7 +473,7 @@ function FormulaireCarte({
           return;
         }
         if (soldeCents && !origineSolde) {
-          setErreurSaisie("Indiquez l'origine du solde de départ : vendu, offert ou test.");
+          setErreurSaisie(`Indiquez l'origine ${aActiver ? "de la valeur" : "du solde de départ"} : vendu, offert ou test.`);
           return;
         }
         const validite = lireValidite(duree, unite);
@@ -459,7 +483,7 @@ function FormulaireCarte({
         }
         setErreurSaisie(null);
         enregistrer.mutate({
-          ...(carte ? {} : { uid, soldeInitialCents: soldeCents, origineSolde: soldeCents ? origineSolde : null }),
+          ...(carte ? {} : { uid, soldeInitialCents: soldeCents, origineSolde: soldeCents ? origineSolde : null, activationRequise: aActiver }),
           libelle: libelle.trim() || null,
           lieuId: lieuId ? Number(lieuId) : null,
           effet,
@@ -516,10 +540,20 @@ function FormulaireCarte({
         </label>
       </fieldset>
 
+      {!carte && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={aActiver} onChange={(e) => setAActiver(e.target.checked)} />
+          <span>
+            À activer par le lieu (mode B)
+            <span className="block text-xs text-ink-2">Refusée aux bornes tant que le personnel du lieu ne l&apos;a pas activée ; sa valeur n&apos;est créditée qu&apos;à l&apos;activation (un stock volé ne vaut rien).</span>
+          </span>
+        </label>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
         {effet === "DEBITE" && !carte && (
           <label className="block">
-            <span className="etiquette">Solde de départ (€)</span>
+            <span className="etiquette">{aActiver ? "Valeur créditée à l'activation (€)" : "Solde de départ (€)"}</span>
             <input className="champ" inputMode="decimal" placeholder="20" value={solde} onChange={(e) => setSolde(e.target.value)} />
           </label>
         )}
@@ -590,8 +624,9 @@ function FormulaireCarte({
 interface Detail extends Carte {
   /** Jeton du QR code imprimé au dos : mène à la page de la carte, sans lien avec l'UID */
   jeton: string;
-  historique: { id: string; le: string; action: string; par: { prenom: string | null; nom: string | null } | null; lieu: string | null; soldeRetireCents: number | null }[];
+  historique: { id: string; le: string; action: string; par: { prenom: string | null; nom: string | null } | null; lieu: string | null; soldeRetireCents: number | null; valeurCents: number | null }[];
   creePar: { prenom: string | null; nom: string | null } | null;
+  activeePar: { prenom: string | null; nom: string | null } | null;
   aujourdhui: { cents: number; tirages: number; utilisations: number };
   utilisations: {
     id: string;
@@ -625,6 +660,7 @@ const geste = (g: Detail["historique"][number]) =>
     STOCK: `Remise en stock${g.lieu ? ` (quitte « ${g.lieu} »)` : ""}${g.soldeRetireCents ? `, solde de ${euros(g.soldeRetireCents)} remis à zéro` : ""}`,
     DESACTIVATION: "Désactivée",
     REACTIVATION: "Réactivée",
+    ACTIVATION: `Activée${g.valeurCents ? `, ${euros(g.valeurCents)} crédités` : ""}`,
   })[g.action] ?? g.action;
 
 function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) => void }) {
@@ -632,6 +668,11 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
   // Compte client : consulter et désactiver seulement (crédits, modification et stock réservés à Selfizee)
   const compteClient = estCompteClient();
   const { data: c, error } = useQuery({ queryKey: ["cartes-lieu", "detail", id], queryFn: () => api<Detail>(`/cartes-lieu/${id}`) });
+  const a = useDroits();
+  const activer = useMutation({
+    mutationFn: () => api(`/cartes-lieu/${id}/activer`, { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["cartes-lieu"] }),
+  });
   const basculer = useMutation({
     mutationFn: (actif: boolean) => api(`/cartes-lieu/${id}/desactiver`, { method: "POST", json: { actif } }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["cartes-lieu"] }),
@@ -658,7 +699,7 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
         {c.effet === "DEBITE" && <span className="ml-auto text-2xl font-semibold tabular">{euros(c.soldeCents)}</span>}
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        <dt className="text-ink-2">UID</dt><dd className="font-mono">{c.uid} <span className="font-sans text-xs text-ink-2">· jamais montré à un invité ni au lieu</span></dd>
+        {c.uid && (<><dt className="text-ink-2">UID</dt><dd className="font-mono">{c.uid} <span className="font-sans text-xs text-ink-2">· jamais montré à un invité ni au lieu</span></dd></>)}
         <dt className="text-ink-2">QR code</dt><dd><span className="font-mono">{c.jeton}</span> <span className="text-xs text-ink-2">· jeton imprimé au dos, mènera à la page de la carte</span></dd>
         {c.lot && (<><dt className="text-ink-2">Lot</dt><dd>{c.lot.nom}</dd></>)}
         <dt className="text-ink-2">Effet</dt><dd>{EFFETS[c.effet]}</dd>
@@ -685,9 +726,38 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
             </span>
           )}
         </dd>
+        {c.activationRequise && (
+          <>
+            <dt className="text-ink-2">Activation</dt>
+            <dd>
+              {c.activeeLe
+                ? <>Activée le {dateHeure(c.activeeLe)}{c.activeePar && ` par ${nomDe(c.activeePar)}`}</>
+                : <>À activer par le lieu : refusée aux bornes d&apos;ici là</>}
+              {c.effet === "DEBITE" && (
+                <span className="block text-xs text-ink-2">
+                  Valeur {c.activeeLe ? "créditée" : "prévue"} : {euros(c.valeurActivationCents)}{c.origineActivation ? ` (${ORIGINES[c.origineActivation].toLowerCase()})` : ""}
+                </span>
+              )}
+            </dd>
+          </>
+        )}
         <dt className="text-ink-2">Enregistrée</dt><dd>le {dateHeure(c.creeLe)}{c.creePar && ` par ${nomDe(c.creePar)}`}</dd>
         {c.notes && (<><dt className="text-ink-2">Notes</dt><dd className="whitespace-pre-line">{c.notes}</dd></>)}
       </dl>
+
+      {c.etat === "a_activer" && (a("cartes_lieu.activer") || a("cartes_lieu.edit")) && (
+        <div>
+          <button
+            type="button"
+            className="bouton"
+            disabled={activer.isPending}
+            onClick={() => confirm(`Activer la carte ${c.numero} ?${c.effet === "DEBITE" && c.valeurActivationCents ? ` ${euros(c.valeurActivationCents)} seront crédités.` : ""}`) && activer.mutate()}
+          >
+            Activer la carte
+          </button>
+          {activer.error && <Erreur erreur={activer.error} />}
+        </div>
+      )}
 
       <Gate perm="cartes_lieu.edit">
         <div className="flex flex-wrap gap-2">
@@ -877,5 +947,66 @@ function Mouvement({ id }: { id: number }) {
       {erreurSaisie && <p className="mt-2 text-sm text-bad">{erreurSaisie}</p>}
       {envoyer.error && <Erreur erreur={envoyer.error} />}
     </div>
+  );
+}
+
+/** Activer d'un coup les cartes à activer d'un lot ou d'une plage, déjà associées au lieu (mode B, § 4) */
+function ActiverLot({ lieuId, lots }: { lieuId: number; lots: Lot[] }) {
+  const client = useQueryClient();
+  const [lotId, setLotId] = useState("");
+  const [de, setDe] = useState("");
+  const [aNum, setANum] = useState("");
+  const envoyer = useMutation({
+    mutationFn: () =>
+      api<{ trouvees: number; activees: number; deja: number; sansActivation: number; desactivees: number; horsLieu: number }>("/cartes-lieu/activer", {
+        method: "POST",
+        json: lotId ? { lieuId, lotId: Number(lotId) } : { lieuId, de, a: aNum || de },
+      }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["cartes-lieu"] }),
+  });
+  const r = envoyer.data;
+  const aActiver = lots.filter((l) => l.activationRequise);
+  return (
+    <form
+      className="space-y-3 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        envoyer.mutate();
+      }}
+    >
+      <label className="block">
+        <span className="etiquette">Lot</span>
+        <select className="champ" value={lotId} onChange={(e) => setLotId(e.target.value)}>
+          <option value="">Une plage de numéros</option>
+          {aActiver.map((l) => <option key={l.id} value={l.id}>{l.nom}</option>)}
+        </select>
+      </label>
+      {!lotId && (
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="etiquette">Du numéro *</span>
+            <input className="champ font-mono" required placeholder="SZ-004100" value={de} onChange={(e) => setDe(e.target.value)} />
+          </label>
+          <label className="block">
+            <span className="etiquette">Au numéro</span>
+            <input className="champ font-mono" placeholder="SZ-004149" value={aNum} onChange={(e) => setANum(e.target.value)} />
+          </label>
+        </div>
+      )}
+      <button className="bouton" disabled={envoyer.isPending}>{envoyer.isPending ? "Activation…" : "Activer"}</button>
+      {envoyer.error && <Erreur erreur={envoyer.error} />}
+      {r && (
+        <p>
+          <strong>{nombre(r.activees)} carte{r.activees > 1 ? "s" : ""} activée{r.activees > 1 ? "s" : ""}</strong> sur {nombre(r.trouvees)} trouvée{r.trouvees > 1 ? "s" : ""}
+          {[
+            r.deja ? `${nombre(r.deja)} déjà activée${r.deja > 1 ? "s" : ""}` : null,
+            r.sansActivation ? `${nombre(r.sansActivation)} sans activation` : null,
+            r.desactivees ? `${nombre(r.desactivees)} désactivée${r.desactivees > 1 ? "s" : ""}` : null,
+            r.horsLieu ? `${nombre(r.horsLieu)} pas à ce lieu (ignorée${r.horsLieu > 1 ? "s" : ""})` : null,
+          ].filter(Boolean).map((t) => ` · ${t}`).join("")}
+          .
+        </p>
+      )}
+    </form>
   );
 }
