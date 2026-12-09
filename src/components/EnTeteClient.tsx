@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { deconnecter, keycloak } from "@/lib/auth";
 import { useMoi } from "@/lib/session";
+import { revenirAMonCompte } from "@/lib/commeCompte";
 
 /**
  * En-tête des comptes clients de la Régie (realm « regie ») : même apparence que l'en-tête de la plateforme Konitys
@@ -16,6 +17,9 @@ export function EnTeteClient() {
   const [ouvert, setOuvert] = useState(false);
   const libelle = moi.email || "Utilisateur";
   const nomComplet = [moi.prenom, moi.nom].filter(Boolean).join(" ");
+  // Salarié connecté à la place de ce client : l'en-tête le dit en permanence et ramène à son compte en un clic
+  const salarie = moi.connectePar ?? null;
+  const nomSalarie = salarie ? [salarie.prenom, salarie.nom].filter(Boolean).join(" ") || salarie.email : "";
 
   useEffect(() => {
     if (!ouvert) return;
@@ -27,7 +31,11 @@ export function EnTeteClient() {
   return (
     <header
       className="sticky top-0 z-40 border-b border-[var(--k-border)] shadow-sm shadow-black/[0.04] print:hidden"
-      style={{ background: "linear-gradient(to right, white, rgba(239, 246, 255, 0.4))" }}
+      style={
+        salarie
+          ? { background: "linear-gradient(to right, #FFFBEB, #FEF3C7)", boxShadow: "inset 0 -3px 0 #F59E0B" }
+          : { background: "linear-gradient(to right, white, rgba(239, 246, 255, 0.4))" }
+      }
     >
       <div className="flex h-12 items-center gap-2 px-3 md:gap-3 md:px-4">
         {/* Marque et application courante (comme le sélecteur d'apps, sans menu : le client n'a que la Régie). Jamais
@@ -50,6 +58,27 @@ export function EnTeteClient() {
         )}
 
         <div className="ml-auto" />
+
+        {salarie && (
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className="hidden min-w-0 truncate rounded-md px-2 py-1 text-[12px] font-medium lg:inline"
+              style={{ backgroundColor: "#FDE68A", color: "#78350F" }}
+              title={`${nomSalarie}, vous voyez la Régie comme ${nomComplet || moi.email}. Ce que vous modifiez l'est à sa place et reste noté à votre nom.`}
+            >
+              Connecté à la place de {nomComplet || moi.email}
+            </span>
+            <button
+              type="button"
+              onClick={() => revenirAMonCompte()}
+              className="h-8 shrink-0 rounded-lg px-3 text-[13px] font-semibold whitespace-nowrap text-white transition hover:brightness-95"
+              style={{ backgroundColor: "#B45309" }}
+              title={`Quitter le compte de ${nomComplet || moi.email} et revenir au vôtre`}
+            >
+              ← <span className="hidden sm:inline">Revenir à </span>mon compte
+            </button>
+          </div>
+        )}
 
         {/* Menu du compte */}
         <div className="relative">
@@ -92,6 +121,21 @@ export function EnTeteClient() {
                     Mon compte
                   </Link>
                 </div>
+                {salarie && (
+                  <div className="border-t border-[var(--k-border)] py-1">
+                    <button
+                      type="button"
+                      onClick={() => revenirAMonCompte()}
+                      className="flex w-full items-center gap-3 px-4 py-2 text-left text-[13px] text-[var(--k-text)] transition hover:bg-slate-50"
+                    >
+                      <IconeSortie className="h-4 w-4 rotate-180 text-[var(--k-muted)]" />
+                      <span className="min-w-0">
+                        Revenir à mon compte
+                        <span className="block truncate text-[12px] text-[var(--k-muted)]">{nomSalarie}</span>
+                      </span>
+                    </button>
+                  </div>
+                )}
                 {keycloak() && (
                   <div className="border-t border-[var(--k-border)] pt-1">
                     <button

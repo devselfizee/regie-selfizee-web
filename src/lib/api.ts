@@ -1,4 +1,5 @@
 import { jeton } from "./auth";
+import { enTetesComme } from "./commeCompte";
 
 // Client de l'API Régie. Le jeton Keycloak est ajouté à chaque appel.
 // "/api" est ajouté s'il manque : NEXT_PUBLIC_API_URL peut être l'URL du domaine seule.
@@ -20,6 +21,8 @@ export async function api<T>(chemin: string, options: RequestInit & { json?: unk
     headers: {
       ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(t ? { Authorization: `Bearer ${t}` } : {}),
+      // Salarié connecté à la place d'un compte client : l'API répond comme à ce client
+      ...enTetesComme(),
       ...init.headers,
     },
     body: json !== undefined ? JSON.stringify(json) : init.body,
@@ -33,7 +36,7 @@ export async function api<T>(chemin: string, options: RequestInit & { json?: unk
 /** Télécharge un fichier de l'API (export CSV) avec le jeton : un simple lien ne l'enverrait pas. */
 export async function telecharger(chemin: string) {
   const t = await jeton();
-  const res = await fetch(`${API_URL}${chemin}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} });
+  const res = await fetch(`${API_URL}${chemin}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...enTetesComme() } });
   if (!res.ok) throw new ErreurApi(res.status, await res.json().catch(() => ({})));
   const nom = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "export.csv";
   const url = URL.createObjectURL(await res.blob());
@@ -53,6 +56,7 @@ export async function envoyerFichier<T>(chemin: string, fichier: File, options: 
     xhr.open("POST", `${API_URL}${chemin}`);
     xhr.setRequestHeader("Content-Type", options.type);
     if (t) xhr.setRequestHeader("Authorization", `Bearer ${t}`);
+    for (const [cle, valeur] of Object.entries(enTetesComme())) xhr.setRequestHeader(cle, valeur);
     for (const [cle, valeur] of Object.entries(options.entetes ?? {})) xhr.setRequestHeader(cle, valeur);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) options.onProgression?.(e.loaded / e.total);
@@ -1340,7 +1344,7 @@ export interface MediaDetail extends MediaResume {
  */
 export async function fichierProtege(chemin: string): Promise<string> {
   const t = await jeton();
-  const res = await fetch(`${API_URL}${chemin}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} });
+  const res = await fetch(`${API_URL}${chemin}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...enTetesComme() } });
   if (!res.ok) throw new ErreurApi(res.status, await res.json().catch(() => ({})));
   return URL.createObjectURL(await res.blob());
 }

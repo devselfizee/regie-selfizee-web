@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, ErreurApi } from "./api";
 import { deconnecter, estCompteClient, keycloak } from "./auth";
 import { definirDroitsClient } from "./perms";
+import { compteALaPlace, revenirAMonCompte } from "./commeCompte";
 
 export interface Moi {
   id: number;
@@ -23,6 +24,8 @@ export interface Moi {
   droits?: string[];
   /** Compte client sans accès : pourquoi (profil absent, droits illisibles, profil sans app.access) */
   diagnostic?: DiagnosticAcces | null;
+  /** Salarié connecté à la place de ce compte client (commeCompte.ts) ; null ou absent : la personne elle-même */
+  connectePar?: { id: number; email: string; nom: string; prenom: string } | null;
 }
 
 export interface DiagnosticAcces {
@@ -86,6 +89,22 @@ export function Session({ children }: { children: ReactNode }) {
   });
 
   const client = estCompteClient();
+  // Salarié connecté à la place d'un client : toujours un moyen de revenir à son compte, même quand rien ne s'affiche
+  const aLaPlace = compteALaPlace();
+  if (aLaPlace && (error || (data && !data.connectePar))) {
+    return (
+      <div className="mx-auto max-w-md py-20 text-center">
+        <h1 className="text-lg font-semibold">Connexion à la place du compte impossible</h1>
+        <p className="mt-2 text-sm text-ink-2">
+          {error?.message ?? "La Régie n'a pas pris en compte la connexion à la place de ce compte."}
+        </p>
+        {aLaPlace.nom && <p className="mt-3 text-sm">Compte demandé : <strong>{aLaPlace.nom}</strong></p>}
+        <button type="button" className="bouton mt-6" onClick={() => revenirAMonCompte()}>
+          Revenir à mon compte
+        </button>
+      </div>
+    );
+  }
   // Client sans accès à l'application (profil sans app.access) : même écran qu'un compte refusé
   const sansAcces = client && data && !data.droits?.includes("app.access");
   if (error || sansAcces) {
@@ -111,10 +130,16 @@ export function Session({ children }: { children: ReactNode }) {
             <strong>{data?.email ?? (error as ErreurApi | null)?.corps.email ?? "aucun e-mail transmis par Keycloak"}</strong>
           </p>
         )}
-        {keycloak() && (
-          <button type="button" className="bouton-second mt-6" onClick={() => deconnecter()}>
-            Se déconnecter
+        {aLaPlace ? (
+          <button type="button" className="bouton mt-6" onClick={() => revenirAMonCompte()}>
+            Revenir à mon compte
           </button>
+        ) : (
+          keycloak() && (
+            <button type="button" className="bouton-second mt-6" onClick={() => deconnecter()}>
+              Se déconnecter
+            </button>
+          )
         )}
       </div>
     );
