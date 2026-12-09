@@ -755,11 +755,14 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                 </td>
               </tr>
             )}
-            <tr>
-              <th colSpan={COLONNES} scope="colgroup" className="px-3 pt-4 pb-1.5 text-left text-xs font-medium text-ink-muted">
-                {q ? "Résultats de la recherche" : "Personnalisés"}
-              </th>
-            </tr>
+            {/* Pas d'intitulé au-dessus d'une liste vide : le message « Aucun événement… » suffit */}
+            {visibles.length > 0 && (
+              <tr>
+                <th colSpan={COLONNES} scope="colgroup" className="px-3 pt-4 pb-1.5 text-left text-xs font-medium text-ink-muted">
+                  {q ? "Résultats de la recherche" : "Personnalisés"}
+                </th>
+              </tr>
+            )}
             {visibles.map((e) => {
               const p = periode(e, maintenant);
               if (e.origine === "booth") {
