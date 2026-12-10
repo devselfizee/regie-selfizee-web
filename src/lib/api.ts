@@ -1100,6 +1100,11 @@ export interface EvenementBooth {
   zip: ZipSurMesure | null;
   /** Autres lieux où ce code est programmé : le zip y est servi aussi */
   autresLieux: number;
+  /**
+   * Le code est programmé sur un lieu que l'utilisateur ne gère pas : le zip de ce code lui est fermé (dépôt, case,
+   * téléchargement refusés par l'API, 403 ZIP_AUTRES_LIEUX). Revue du 03/12/2026.
+   */
+  zipVerrouille: boolean;
 }
 
 /**

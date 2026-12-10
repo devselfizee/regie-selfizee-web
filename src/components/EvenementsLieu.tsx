@@ -153,6 +153,8 @@ export function FormEvenementBooth({ lieuId, onAnnuler, booth, bornes }: { lieuI
   // Le zip est celui du code : celui affiché ne vaut plus si le code a été changé dans le formulaire
   const codeChange = creneau !== undefined && saisie.code !== creneau.code;
   const zip = creneau && !codeChange ? creneau.zip : null;
+  // Code programmé sur un lieu que l'utilisateur ne gère pas : le zip lui est fermé (connu une fois le créneau enregistré)
+  const zipVerrouille = Boolean(creneau && !codeChange && creneau.zipVerrouille);
   const refus = surMesure ? refusFichier(fichier) : null;
   const zipManquant = surMesure && !fichier && !zip;
 
@@ -168,7 +170,8 @@ export function FormEvenementBooth({ lieuId, onAnnuler, booth, bornes }: { lieuI
           entetes: { "X-Nom-Fichier": encodeURIComponent(fichier.name) },
           onProgression: setProgression,
         });
-      } else if (c.zip && c.zip.actif !== surMesure) {
+      } else if (c.zip && c.zip.actif !== surMesure && !c.zipVerrouille) {
+        // Zip fermé (code programmé sur un lieu hors de son périmètre) : la case n'est pas à lui, on n'y touche pas
         c = await api<EvenementBooth>(`/lieux/${lieuId}/evenements-booth/${c.id}/sur-mesure`, { method: "PUT", json: { actif: surMesure } });
       }
       return c;
@@ -239,6 +242,7 @@ export function FormEvenementBooth({ lieuId, onAnnuler, booth, bornes }: { lieuI
         code={saisie.code}
         zip={zip}
         autresLieux={creneau && !codeChange ? creneau.autresLieux : 0}
+        verrouille={zipVerrouille}
         bornes={bornes}
         codeChange={codeChange}
         surMesure={surMesure}
@@ -684,12 +688,12 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                   )}
                 </td>
                 <td className="w-10 rounded-r-lg px-2 py-2.5 text-right">
-                  {(peutModifier || boothDefaut.zip?.etat === "complete") && (
+                  {(peutModifier || (boothDefaut.zip?.etat === "complete" && !boothDefaut.zipVerrouille)) && (
                     <MenuActions
                       libelle="Actions sur l'événement booth par défaut"
                       actions={[
                         ...(peutModifier ? [{ libelle: "Modifier", aide: "Code, nom, événement sur mesure", onClick: () => setBoothModifie(boothDefaut) }] : []),
-                        ...(boothDefaut.zip?.etat === "complete"
+                        ...(boothDefaut.zip?.etat === "complete" && !boothDefaut.zipVerrouille
                           ? [{ libelle: "Télécharger le zip", aide: `Version ${boothDefaut.zip.version} déposée dans la Régie`, onClick: () => recupererZip.mutate(boothDefaut.id) }]
                           : []),
                         ...(peutModifier
@@ -786,12 +790,12 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                         ))}
                     </td>
                     <td className="w-10 rounded-r-lg px-2 py-2.5 text-right">
-                      {(peutModifier || b.zip?.etat === "complete") && (
+                      {(peutModifier || (b.zip?.etat === "complete" && !b.zipVerrouille)) && (
                         <MenuActions
                           libelle={`Actions sur ${e.nom}`}
                           actions={[
                             ...(peutModifier ? [{ libelle: "Modifier", aide: "Code, nom, dates, événement sur mesure", onClick: () => setBoothModifie(b) }] : []),
-                            ...(b.zip?.etat === "complete"
+                            ...(b.zip?.etat === "complete" && !b.zipVerrouille
                               ? [{ libelle: "Télécharger le zip", aide: `Version ${b.zip.version} déposée dans la Régie`, onClick: () => recupererZip.mutate(b.id) }]
                               : []),
                             ...(peutModifier

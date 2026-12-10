@@ -42,7 +42,7 @@ export function refusFichier(f: File | null): string | null {
 export const telechargerZip = (lieuId: number, creneauId: number) => telecharger(`/lieux/${lieuId}/evenements-booth/${creneauId}/zip`);
 
 /** Bloc « Événement sur mesure » du formulaire d'un créneau booth : la case, le zip déposé, le fichier à envoyer. */
-export function ChampsSurMesure({ lieuId, creneauId, code, zip, autresLieux, bornes, codeChange, surMesure, onSurMesure, fichier, onFichier }: {
+export function ChampsSurMesure({ lieuId, creneauId, code, zip, autresLieux, verrouille, bornes, codeChange, surMesure, onSurMesure, fichier, onFichier }: {
   lieuId: number;
   /** Créneau déjà enregistré (null à la création) : pour télécharger le zip déposé */
   creneauId: number | null;
@@ -50,6 +50,8 @@ export function ChampsSurMesure({ lieuId, creneauId, code, zip, autresLieux, bor
   /** Zip déposé pour ce code ; null : aucun (ou code modifié, pas encore enregistré) */
   zip: ZipSurMesure | null;
   autresLieux: number;
+  /** Code programmé sur un lieu que l'utilisateur ne gère pas : il voit l'état du zip, sans pouvoir y toucher */
+  verrouille: boolean;
   bornes: BorneDuLieu[];
   /** Le code a été modifié dans le formulaire : le zip déposé est celui de l'ancien code */
   codeChange: boolean;
@@ -67,6 +69,26 @@ export function ChampsSurMesure({ lieuId, creneauId, code, zip, autresLieux, bor
       ? `\nBornes du lieu : ${bornes.map((b) => `${b.identifiant} (logiciel ${b.logicielVersion ?? "inconnu"})`).join(", ")}. Il faut le logiciel livré avec l'avenant du 24/11/2026 : une borne plus ancienne prend la version de booth.`
       : "");
   const aideFichier = `Le zip de booth tel quel, ou retouché : son config.json doit porter le code ${code || "du créneau"} ; 100 Mo au plus. Chaque dépôt est une nouvelle version, que les bornes installent seules à la fin de la séance en cours.`;
+  if (verrouille) {
+    return (
+      <div className="space-y-2 rounded-lg border border-line p-3">
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-0.5" checked={surMesure} disabled />
+          <span className="font-medium">Événement sur mesure</span>
+        </label>
+        <p role="note" className="rounded-md bg-warn-bg px-2.5 py-1.5 text-xs text-warn-ink">
+          Le code {code} est aussi programmé sur un lieu que vous ne gérez pas, où son zip est servi aussi : seule une personne qui gère tous ces
+          lieux peut déposer, retirer ou télécharger ce zip.
+        </p>
+        {zip && (
+          <p className="text-xs">
+            <span className="font-medium text-ink">Version {zip.version} déposée</span>
+            <span className="text-ink-muted"> · {dateHeure(zip.publieLe)}{zip.actif ? "" : " · décochée, les bornes prennent la version de booth"}</span>
+          </p>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="space-y-3 rounded-lg border border-line p-3">
       <label className="flex items-start gap-2" title={aideCase}>
