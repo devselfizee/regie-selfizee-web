@@ -7,7 +7,11 @@ export const EFFETS: Record<Effet, string> = { DEBITE: "Débite un solde", OFFER
 
 // Origine d'un crédit (avenant « gestion des cartes » du 07/12/2026, § 0 points 4 et 5) : seul « vendu » entre dans le CA
 export type Origine = "VENDU" | "OFFERT" | "TEST";
-export const ORIGINES: Record<Origine, string> = { VENDU: "Vendu", OFFERT: "Offert", TEST: "Test" };
+export const ORIGINES: Record<Origine | "REPORT", string> = { VENDU: "Vendu", OFFERT: "Offert", TEST: "Test", REPORT: "Report" };
+
+// Remplacement d'une carte : motif, et origine REPORT du solde reporté (déjà compté à la vente, hors CA, jamais saisie)
+export type Motif = "PERDUE" | "VOLEE" | "ABIMEE";
+export const MOTIFS: Record<Motif, string> = { PERDUE: "perdue", VOLEE: "volée", ABIMEE: "abîmée" };
 const AIDE_ORIGINE = "« Vendu » entre dans le CA (facturé au lieu) ; « Offert » et « Test » n'y entrent pas.";
 
 export function ChoixOrigine({ nom, valeur, onChange }: { nom: string; valeur: Origine | ""; onChange: (o: Origine) => void }) {
@@ -15,7 +19,7 @@ export function ChoixOrigine({ nom, valeur, onChange }: { nom: string; valeur: O
     <fieldset>
       <legend className="etiquette">Origine du crédit *</legend>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {(Object.keys(ORIGINES) as Origine[]).map((o) => (
+        {(["VENDU", "OFFERT", "TEST"] as Origine[]).map((o) => (
           <label key={o} className="flex items-center gap-1.5 text-sm">
             <input type="radio" name={nom} checked={valeur === o} onChange={() => onChange(o)} /> {ORIGINES[o]}
           </label>

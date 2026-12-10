@@ -12,7 +12,7 @@ import { Kpi } from "@/components/Kpi";
 import { Badge, Chargement, EnTete, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { ChoixLieu } from "@/components/ChoixLieu";
-import { centimes, ChampValidite, ChampZone, ChoixOrigine, EFFETS, lireValidite, ORIGINES, saisieEuros, texteDuree, type Effet, type Origine, type UniteValidite, type Validite, type Zone, ZONES } from "@/components/cartesLieuCommun";
+import { centimes, ChampValidite, ChampZone, ChoixOrigine, EFFETS, lireValidite, MOTIFS, type Motif, ORIGINES, saisieEuros, texteDuree, type Effet, type Origine, type UniteValidite, type Validite, type Zone, ZONES } from "@/components/cartesLieuCommun";
 import { EvolutionCartes } from "@/components/EvolutionCartes";
 import { AssocierCartes, LotsCartesLieu, type Lot } from "@/components/LotsCartesLieu";
 
@@ -411,7 +411,7 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
         )}
       </Modale>
       <Modale titre="Carte du lieu" large ouverte={detail !== null && formulaire === null} onFermer={() => setDetail(null)}>
-        {detail !== null && <DetailCarte id={detail} onModifier={(carte) => setFormulaire({ carte })} />}
+        {detail !== null && <DetailCarte id={detail} onModifier={(carte) => setFormulaire({ carte })} onCarte={setDetail} />}
       </Modale>
     </>
   );
@@ -635,7 +635,11 @@ function FormulaireCarte({
 interface Detail extends Carte {
   /** Jeton du QR code imprimé au dos : mène à la page de la carte, sans lien avec l'UID */
   jeton: string;
-  historique: { id: string; le: string; action: string; par: { prenom: string | null; nom: string | null } | null; lieu: string | null; soldeRetireCents: number | null; valeurCents: number | null }[];
+  historique: { id: string; le: string; action: string; par: { prenom: string | null; nom: string | null } | null; lieu: string | null; soldeRetireCents: number | null; valeurCents: number | null; numero: string | null; motif: Motif | null }[];
+  /** Remplacement : la carte qui remplace celle-ci (et le motif), ou celle qu'elle remplace */
+  remplaceePar: { id: number; numero: string } | null;
+  motifRemplacement: Motif | null;
+  remplace: { id: number; numero: string; motif: Motif | null } | null;
   creePar: { prenom: string | null; nom: string | null } | null;
   activeePar: { prenom: string | null; nom: string | null } | null;
   /** Zone GROUPE : entreprise du lieu d'origine et ses lieux (vide : ce lieu seulement) */
@@ -662,7 +666,7 @@ interface Detail extends Carte {
     annulationRaison: string | null;
     ventes: { id: string; transactionIdModule: string; statut: string; montantTtcCents: number }[];
   }[];
-  mouvements: { id: number; le: string; montantCents: number; soldeApresCents: number; origine: Origine | null; note: string | null; par: { prenom: string | null; nom: string | null } | null }[];
+  mouvements: { id: number; le: string; montantCents: number; soldeApresCents: number; origine: Origine | "REPORT" | null; note: string | null; par: { prenom: string | null; nom: string | null } | null }[];
 }
 
 interface MessageInvite {
@@ -738,9 +742,100 @@ const geste = (g: Detail["historique"][number]) =>
     DESACTIVATION: "Désactivée",
     REACTIVATION: "Réactivée",
     ACTIVATION: `Activée${g.valeurCents ? `, ${euros(g.valeurCents)} crédités` : ""}`,
+    REMPLACEE: `Remplacée par ${g.numero ?? "?"}${g.motif ? ` (carte ${MOTIFS[g.motif]})` : ""}`,
+    REMPLACE: `Remplace ${g.numero ?? "?"}${g.motif ? ` (carte ${MOTIFS[g.motif]})` : ""}${g.lieu ? `, au lieu « ${g.lieu} »` : ""}`,
   })[g.action] ?? g.action;
 
-function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) => void }) {
+/**
+ * Remplacer une carte perdue, volée ou abîmée : l'ancienne est désactivée, son solde (part payée et part offerte) et ses
+ * réglages passent à la nouvelle, avec la même fin de validité. Le crédit reporté (« Report ») n'entre pas dans le CA.
+ */
+function RemplacerCarte({ carte, onFermer, onRemplacee }: { carte: Detail; onFermer: () => void; onRemplacee: (id: number) => void }) {
+  const client = useQueryClient();
+  const [motif, setMotif] = useState<Motif>("PERDUE");
+  const [source, setSource] = useState<"stock" | "borne">("stock");
+  const [numero, setNumero] = useState("");
+  const [uid, setUid] = useState("");
+  const inconnues = useQuery({
+    queryKey: ["cartes-lieu", "inconnues", carte.lieu?.id],
+    queryFn: () => api<{ uid: string; derniere: string; borne: { identifiant: string }; lieu: { enseigne: string } | null }[]>(`/cartes-lieu/inconnues${qs({ lieuId: carte.lieu?.id })}`),
+    enabled: source === "borne",
+  });
+  const envoyer = useMutation({
+    mutationFn: () =>
+      api<{ id: number; numero: string; soldeCents: number }>(`/cartes-lieu/${carte.id}/remplacer`, {
+        method: "POST",
+        json: source === "stock" ? { motif, numero: numero.trim() } : { motif, uid },
+      }),
+    onSuccess: (r) => {
+      client.invalidateQueries({ queryKey: ["cartes-lieu"] });
+      onFermer();
+      onRemplacee(r.id);
+    },
+  });
+  const pret = source === "stock" ? !!numero.trim() : !!uid;
+  return (
+    <form
+      className="space-y-3 rounded-md border border-line p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (pret) envoyer.mutate();
+      }}
+    >
+      <p>
+        La carte {carte.numero} sera désactivée tout de suite.
+        {carte.effet === "DEBITE" && carte.soldeCents > 0 && <> Son solde de {euros(carte.soldeCents)}{carte.soldeOffertCents > 0 && <> (dont {euros(carte.soldeOffertCents)} offerts)</>} passe à la nouvelle carte, hors CA.</>}
+        {" "}Lieu, zone, plafonds et fin de validité sont repris.
+      </p>
+      <fieldset>
+        <legend className="etiquette">Motif *</legend>
+        <div className="flex flex-wrap gap-x-4">
+          {(Object.keys(MOTIFS) as Motif[]).map((m) => (
+            <label key={m} className="flex items-center gap-1.5">
+              <input type="radio" name="motif" checked={motif === m} onChange={() => setMotif(m)} /> Carte {MOTIFS[m]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="etiquette">Nouvelle carte *</legend>
+        <div className="flex flex-wrap gap-x-4">
+          <label className="flex items-center gap-1.5"><input type="radio" name="source" checked={source === "stock"} onChange={() => setSource("stock")} /> Une carte en stock</label>
+          <label className="flex items-center gap-1.5"><input type="radio" name="source" checked={source === "borne"} onChange={() => setSource("borne")} /> Une carte passée à une borne</label>
+        </div>
+      </fieldset>
+      {source === "stock" ? (
+        <label className="block">
+          <span className="etiquette">Numéro imprimé</span>
+          <input className="champ font-mono" placeholder="SZ-004188" value={numero} onChange={(e) => setNumero(e.target.value)} />
+        </label>
+      ) : inconnues.error ? (
+        <Erreur erreur={inconnues.error} />
+      ) : !inconnues.data ? (
+        <Chargement />
+      ) : inconnues.data.length ? (
+        <label className="block">
+          <span className="etiquette">Carte présentée, pas encore enregistrée</span>
+          <select className="champ" value={uid} onChange={(e) => setUid(e.target.value)}>
+            <option value="">Choisir…</option>
+            {inconnues.data.map((i) => (
+              <option key={i.uid} value={i.uid}>{i.uid} · {i.borne.identifiant}{i.lieu ? ` · ${i.lieu.enseigne}` : ""} · {dateHeure(i.derniere)}</option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="text-ink-2">Aucune carte présentée récemment aux bornes de ce lieu. Passez la nouvelle carte sur une borne, puis rouvrez ce choix.</p>
+      )}
+      <div className="flex gap-2">
+        <button className="bouton" disabled={!pret || envoyer.isPending}>{envoyer.isPending ? "Remplacement…" : "Remplacer"}</button>
+        <button type="button" className="bouton-second" onClick={onFermer}>Annuler</button>
+      </div>
+      {envoyer.error && <Erreur erreur={envoyer.error} />}
+    </form>
+  );
+}
+
+function DetailCarte({ id, onModifier, onCarte }: { id: number; onModifier: (c: Carte) => void; onCarte: (id: number) => void }) {
   const client = useQueryClient();
   // Compte client : consulter et désactiver seulement (crédits, modification et stock réservés à Selfizee)
   const compteClient = estCompteClient();
@@ -755,6 +850,7 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
     onSuccess: () => client.invalidateQueries({ queryKey: ["cartes-lieu"] }),
   });
   const [versStock, setVersStock] = useState(false);
+  const [remplacer, setRemplacer] = useState(false);
   const [remettreAZero, setRemettreAZero] = useState(false);
   const stocker = useMutation({
     mutationFn: () => api(`/cartes-lieu/${id}/stock`, { method: "POST", json: { remettreAZero } }),
@@ -836,6 +932,24 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
             </dd>
           </>
         )}
+        {c.remplaceePar && (
+          <>
+            <dt className="text-ink-2">Remplacée par</dt>
+            <dd>
+              <button type="button" className="font-mono text-accent hover:underline" onClick={() => onCarte(c.remplaceePar!.id)}>{c.remplaceePar.numero}</button>
+              {c.motifRemplacement && ` · carte ${MOTIFS[c.motifRemplacement]}`}
+            </dd>
+          </>
+        )}
+        {c.remplace && (
+          <>
+            <dt className="text-ink-2">Remplace</dt>
+            <dd>
+              <button type="button" className="font-mono text-accent hover:underline" onClick={() => onCarte(c.remplace!.id)}>{c.remplace.numero}</button>
+              {c.remplace.motif && ` · carte ${MOTIFS[c.remplace.motif]}`}
+            </dd>
+          </>
+        )}
         <dt className="text-ink-2">Enregistrée</dt><dd>le {dateHeure(c.creeLe)}{c.creePar && ` par ${nomDe(c.creePar)}`}</dd>
         {c.notes && (<><dt className="text-ink-2">Notes</dt><dd className="whitespace-pre-line">{c.notes}</dd></>)}
       </dl>
@@ -872,7 +986,11 @@ function DetailCarte({ id, onModifier }: { id: number; onModifier: (c: Carte) =>
           {c.lieu && !versStock && !compteClient && (
             <button type="button" className="bouton-second" onClick={() => setVersStock(true)}>Remettre en stock</button>
           )}
+          {c.lieu && !c.remplaceePar && !compteClient && !remplacer && (
+            <button type="button" className="bouton-second" onClick={() => setRemplacer(true)}>Remplacer la carte</button>
+          )}
         </div>
+        {remplacer && <RemplacerCarte carte={c} onFermer={() => setRemplacer(false)} onRemplacee={onCarte} />}
         {basculer.error && <Erreur erreur={basculer.error} />}
         {versStock && c.lieu && (
           <div className="rounded-md border border-line p-3">
