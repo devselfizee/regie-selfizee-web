@@ -38,6 +38,8 @@ export interface AnalyseDesPaiements {
   periode: { du: string; au: string };
   seuils: { attenteS: number; lentS: number };
   bornes: { id: number; identifiant: string }[];
+  /** Types de module de paiement de la période (Hexapay, module en direct…), pour le filtre */
+  modules: { code: string; libelle: string }[];
   demandes: number;
   aboutis: number;
   precedente: Cles;
@@ -102,7 +104,9 @@ export function AnalysePaiements() {
   // Mêmes filtres que le tableau de bord, sur la ligne du titre (retour de Sébastien du 13/11)
   const f = useFiltresPage("30j");
   const [borneId, setBorneId] = useState("");
-  const requete = qs({ du: f.du, au: f.au, lieuId: f.lieuId, parc: f.parc, borneId: borneId || undefined });
+  // Type de module de paiement : terminal Hexapay ou module en direct (demande du 11/12)
+  const [typeModule, setTypeModule] = useState("");
+  const requete = qs({ du: f.du, au: f.au, lieuId: f.lieuId, parc: f.parc, borneId: borneId || undefined, typeModule: typeModule || undefined });
   const { data, error, isPending, isFetching } = useQuery({
     queryKey: ["paiements-analyse", requete],
     queryFn: () => api<AnalyseDesPaiements>(`/stats/paiements-analyse${requete}`),
@@ -122,6 +126,15 @@ export function AnalysePaiements() {
               <option value="">Toutes les bornes</option>
               {(data?.bornes ?? []).map((b) => (
                 <option key={b.id} value={b.id}>{b.identifiant}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Module de paiement</span>
+            <select className="champ !w-auto" value={typeModule} onChange={(e) => setTypeModule(e.target.value)}>
+              <option value="">Tous les modules de paiement</option>
+              {(data?.modules ?? []).map((m) => (
+                <option key={m.code} value={m.code}>{m.libelle}</option>
               ))}
             </select>
           </label>
