@@ -21,6 +21,9 @@ export interface Lot {
   effet: Effet;
   soldeInitialCents: number;
   origineSolde: Origine | null;
+  /** Mode F : tirages du forfait de chaque carte, et prix d'un forfait vendu */
+  tiragesForfait: number | null;
+  prixForfaitCents: number | null;
   plafondJourCents: number | null;
   plafondJourTirages: number | null;
   plafondJourUtilisations: number | null;
@@ -41,6 +44,9 @@ function reglages(l: Lot) {
   return [
     l.activationRequise ? "à activer par le lieu" : null,
     l.effet === "DEBITE" ? (l.soldeInitialCents ? `${euros(l.soldeInitialCents)} ${l.activationRequise ? "à l'activation" : "de départ"}${l.origineSolde ? ` (${ORIGINES[l.origineSolde].toLowerCase()})` : ""}` : "sans crédit de départ") : null,
+    l.effet === "OFFERT" && l.tiragesForfait
+      ? `forfait de ${pluriel(l.tiragesForfait, "tirage")}${l.origineSolde ? ` (${ORIGINES[l.origineSolde].toLowerCase()}${l.origineSolde === "VENDU" && l.prixForfaitCents != null ? ` ${euros(l.prixForfaitCents)}` : ""})` : ""}`
+      : null,
     l.plafondJourCents != null ? `${euros(l.plafondJourCents)} par nuit` : null,
     l.plafondJourTirages != null ? `${pluriel(l.plafondJourTirages, "tirage")} par nuit` : null,
     l.plafondJourUtilisations != null ? `${pluriel(l.plafondJourUtilisations, "utilisation")} par nuit` : null,
@@ -138,6 +144,9 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
   const [notes, setNotes] = useState(lot?.notes ?? "");
   const [aActiver, setAActiver] = useState(lot?.activationRequise ?? false);
   const [zone, setZone] = useState<Zone>(lot?.zone ?? "LIEU");
+  // Mode F : forfait de tirages de chaque carte, et prix s'il est vendu
+  const [forfait, setForfait] = useState(lot?.tiragesForfait ? String(lot.tiragesForfait) : "");
+  const [prixForfait, setPrixForfait] = useState(lot?.prixForfaitCents != null ? saisieEuros(lot.prixForfaitCents) : "");
   const [erreurSaisie, setErreurSaisie] = useState<string | null>(null);
   const enregistrer = useMutation({
     mutationFn: (corps: Record<string, unknown>) =>
@@ -156,6 +165,11 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
         const plafondCents = effet === "DEBITE" && plafondEuros.trim() ? centimes(plafondEuros) : null;
         if (soldeCents === null || soldeCents < 0 || (effet === "DEBITE" && plafondEuros.trim() && !plafondCents)) return setErreurSaisie("Montant invalide : saisissez par exemple 20 ou 6,50.");
         if (soldeCents && !origine) return setErreurSaisie("Indiquez l'origine du solde de départ : vendu, offert ou test.");
+        const tiragesForfait = effet === "OFFERT" && forfait.trim() ? Number(forfait) : null;
+        if (tiragesForfait != null && (!Number.isInteger(tiragesForfait) || tiragesForfait < 1)) return setErreurSaisie("Forfait invalide : un nombre de tirages, 1 ou plus.");
+        if (tiragesForfait && !origine) return setErreurSaisie("Indiquez l'origine du forfait : vendu, offert ou test.");
+        const prixForfaitCents = tiragesForfait && origine === "VENDU" ? centimes(prixForfait) : null;
+        if (tiragesForfait && origine === "VENDU" && prixForfaitCents == null) return setErreurSaisie("Indiquez le prix d'un forfait vendu, par exemple 15 : il entre dans le CA.");
         const validite = lireValidite(duree, unite);
         if (validite === "invalide") return setErreurSaisie("Durée de validité invalide : 1 à 120 mois, ou 1 à 3 650 nuits.");
         setErreurSaisie(null);
@@ -163,7 +177,9 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
           nom: nom.trim(),
           effet,
           soldeInitialCents: soldeCents,
-          origineSolde: soldeCents ? origine : null,
+          origineSolde: soldeCents || (effet === "OFFERT" && forfait.trim()) ? origine : null,
+          tiragesForfait: effet === "OFFERT" && forfait.trim() ? Number(forfait) : null,
+          prixForfaitCents: effet === "OFFERT" && forfait.trim() && origine === "VENDU" ? centimes(prixForfait) : null,
           plafondJourCents: plafondCents,
           plafondJourTirages: effet === "OFFERT" && plafondTirages ? Number(plafondTirages) : null,
           plafondJourUtilisations: plafondUtilisations ? Number(plafondUtilisations) : null,
@@ -185,7 +201,7 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
           <input type="radio" name="effet-lot" checked={effet === "DEBITE"} onChange={() => setEffet("DEBITE")} /> Débite un solde (carte prépayée, à créditer)
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <input type="radio" name="effet-lot" checked={effet === "OFFERT"} onChange={() => setEffet("OFFERT")} /> Tirages offerts (personnel)
+          <input type="radio" name="effet-lot" checked={effet === "OFFERT"} onChange={() => setEffet("OFFERT")} /> Tirages offerts (personnel, forfait de tirages)
         </label>
       </fieldset>
       <label className="flex items-start gap-2 text-sm">
@@ -205,6 +221,24 @@ function FormulaireLot({ lot, onFini }: { lot?: Lot; onFini: (id: number) => voi
         {effet === "DEBITE" && !!soldeCents && (
           <div className="sm:col-span-2">
             <ChoixOrigine nom="origine-lot" valeur={origine} onChange={setOrigine} />
+          </div>
+        )}
+        {effet === "OFFERT" && (
+          <label className="block">
+            <span className="etiquette">Forfait de chaque carte (tirages)</span>
+            <input className="champ" type="number" min={1} max={10000} placeholder="Vide : sans limite (personnel)" value={forfait} onChange={(e) => setForfait(e.target.value)} />
+            <span className="mt-1 block text-xs text-ink-2">Mode F (« anniversaire, 5 photos ») : décompté à chaque tirage ; épuisé, l&apos;invité paie par carte bancaire.</span>
+          </label>
+        )}
+        {effet === "OFFERT" && forfait.trim() !== "" && (
+          <div className="space-y-2 sm:col-span-2">
+            <ChoixOrigine nom="origine-forfait-lot" valeur={origine} onChange={setOrigine} />
+            {origine === "VENDU" && (
+              <label className="block w-56">
+                <span className="etiquette">Prix d&apos;un forfait, vendu au lieu (€) *</span>
+                <input className="champ" inputMode="decimal" placeholder="15" value={prixForfait} onChange={(e) => setPrixForfait(e.target.value)} />
+              </label>
+            )}
           </div>
         )}
         {effet === "DEBITE" ? (

@@ -25,7 +25,8 @@ type Carte =
       soldeCents: number | null;
       valableJusquau: string | null;
       validite: string | null;
-      offert: { plafondNuit: number | null; resteCeSoir: number | null } | null;
+      /** forfaitRestant : photos restantes du forfait (mode F), vide sans forfait */
+      offert: { plafondNuit: number | null; resteCeSoir: number | null; forfaitRestant?: number | null } | null;
       /** Où la carte marche : son lieu, les lieux de son groupe (lieuxGroupe), ou tous les lieux Selfizee */
       zone: "LIEU" | "GROUPE" | "RESEAU";
       lieuxGroupe: string[] | null;
@@ -138,8 +139,17 @@ function VueCarte({ carte, onAide }: { carte: Carte; onAide: () => void }) {
           {offert ? (
             <>
               <span>Tes photos</span>
-              <b>{carte.offert?.resteCeSoir != null ? `${photos(carte.offert.resteCeSoir)}` : "Offertes"}</b>
-              <small>{carte.offert?.resteCeSoir != null ? `restantes ce soir, sur ${carte.offert.plafondNuit}` : "Rien à payer"}</small>
+              {carte.offert?.forfaitRestant != null ? (
+                <>
+                  <b>{photos(carte.offert.forfaitRestant)}</b>
+                  <small>{carte.offert.forfaitRestant > 0 ? "restantes sur ta carte" : "Forfait épuisé : les suivantes se paient au terminal"}</small>
+                </>
+              ) : (
+                <>
+                  <b>{carte.offert?.resteCeSoir != null ? `${photos(carte.offert.resteCeSoir)}` : "Offertes"}</b>
+                  <small>{carte.offert?.resteCeSoir != null ? `restantes ce soir, sur ${carte.offert.plafondNuit}` : "Rien à payer"}</small>
+                </>
+              )}
             </>
           ) : (
             <>

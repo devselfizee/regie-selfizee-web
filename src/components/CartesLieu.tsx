@@ -60,6 +60,8 @@ export interface Carte {
   soldeCents: number;
   /** Part du solde venue d'un crédit offert ou de test */
   soldeOffertCents: number;
+  /** Mode F : tirages restants du forfait (vide : pas de forfait) */
+  tiragesRestants: number | null;
   zone: Zone;
   plafondJourCents: number | null;
   plafondJourTirages: number | null;
@@ -98,6 +100,8 @@ interface Inconnue {
   lieu: { id: number; enseigne: string } | null;
 }
 
+const tirages = (n: number) => `${nombre(n)} tirage${n > 1 ? "s" : ""}`;
+
 // Plafonds par nuit d'exploitation : de 12 h à 12 h, heure de Paris (une soirée qui passe minuit compte pour une nuit)
 const plafond = (c: Pick<Carte, "effet" | "plafondJourCents" | "plafondJourTirages" | "plafondJourUtilisations">) => {
   const p = [
@@ -112,7 +116,7 @@ interface StatsCartes {
   cartes: { total: number; actives: number; desactivees: number; utilisees: number; aActiver: number; activees: number };
   credit: { vendu: number; offert: number; test: number; sansOrigine: number; consomme: number; consommeOffert: number; restant: number; restantOffert: number };
   horsLieu: { ailleursCents: number; ailleurs: number; exterieuresCents: number; exterieures: number };
-  tirages: { payes: number; offerts: number; utilisations: number };
+  tirages: { payes: number; offerts: number; utilisations: number; restantsForfait: number };
 }
 
 /**
@@ -143,7 +147,7 @@ function ChiffresCartes({ lieuId }: { lieuId: number }) {
         libelle="Crédit restant"
         valeur={euros(s.credit.restant)}
         courant={s.credit.restant}
-        detail={[s.credit.restantOffert ? `dont ${euros(s.credit.restantOffert)} de crédit offert` : null, s.tirages.offerts ? `${nombre(s.tirages.offerts)} tirage${s.tirages.offerts > 1 ? "s" : ""} offert${s.tirages.offerts > 1 ? "s" : ""} par carte (personnel)` : null].filter(Boolean).join(" · ") || "Sur les cartes actives du lieu"}
+        detail={[s.credit.restantOffert ? `dont ${euros(s.credit.restantOffert)} de crédit offert` : null, s.tirages.offerts ? `${nombre(s.tirages.offerts)} tirage${s.tirages.offerts > 1 ? "s" : ""} offert${s.tirages.offerts > 1 ? "s" : ""} par carte (personnel, forfaits)` : null, s.tirages.restantsForfait ? `${tirages(s.tirages.restantsForfait)} restant${s.tirages.restantsForfait > 1 ? "s" : ""} sur les forfaits` : null].filter(Boolean).join(" · ") || "Sur les cartes actives du lieu"}
       />
     </div>
   );
@@ -350,7 +354,7 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
                     {(c.uid || c.lot) && <span className="block font-mono text-xs text-ink-muted">{[c.uid, c.lot?.nom].filter(Boolean).join(" · ")}</span>}
                   </td>
                   <td className="px-4 py-2.5">{EFFETS[c.effet]}</td>
-                  <td className="px-4 py-2.5 text-right">{c.effet === "DEBITE" ? euros(c.soldeCents) : "—"}</td>
+                  <td className="px-4 py-2.5 text-right">{c.effet === "DEBITE" ? euros(c.soldeCents) : c.tiragesRestants != null ? tirages(c.tiragesRestants) : "—"}</td>
                   <td className="px-4 py-2.5">{c.lieu?.enseigne ?? <span className="text-ink-muted">En stock</span>}</td>
                   <td className="px-4 py-2.5 text-ink-2">{plafond(c) ?? "—"}</td>
                   <td className="px-4 py-2.5">
@@ -445,6 +449,9 @@ function FormulaireCarte({
   const [effet, setEffet] = useState<Effet>(carte?.effet ?? "DEBITE");
   const [solde, setSolde] = useState("");
   const [aActiver, setAActiver] = useState(false);
+  // Mode F : forfait de tirages (carte de tirages offerts), et prix s'il est vendu
+  const [forfait, setForfait] = useState("");
+  const [prixForfait, setPrixForfait] = useState("");
   const [plafondEuros, setPlafondEuros] = useState(saisieEuros(carte?.plafondJourCents ?? null));
   const [plafondTirages, setPlafondTirages] = useState(carte?.plafondJourTirages != null ? String(carte.plafondJourTirages) : "");
   const [plafondUtilisations, setPlafondUtilisations] = useState(carte?.plafondJourUtilisations != null ? String(carte.plafondJourUtilisations) : "");
@@ -485,6 +492,20 @@ function FormulaireCarte({
           setErreurSaisie(`Indiquez l'origine ${aActiver ? "de la valeur" : "du solde de départ"} : vendu, offert ou test.`);
           return;
         }
+        const tiragesForfait = !carte && effet === "OFFERT" && forfait.trim() ? Number(forfait) : null;
+        if (tiragesForfait != null && (!Number.isInteger(tiragesForfait) || tiragesForfait < 1)) {
+          setErreurSaisie("Forfait invalide : un nombre de tirages, 1 ou plus.");
+          return;
+        }
+        const prixForfaitCents = tiragesForfait && origineSolde === "VENDU" ? centimes(prixForfait) : null;
+        if (tiragesForfait && !origineSolde) {
+          setErreurSaisie("Indiquez l'origine du forfait : vendu, offert ou test.");
+          return;
+        }
+        if (tiragesForfait && origineSolde === "VENDU" && prixForfaitCents == null) {
+          setErreurSaisie("Indiquez le prix du forfait vendu, par exemple 15 : il entre dans le CA.");
+          return;
+        }
         const validite = lireValidite(duree, unite);
         if (validite === "invalide") {
           setErreurSaisie("Durée de validité invalide : 1 à 120 mois, ou 1 à 3 650 nuits.");
@@ -492,7 +513,9 @@ function FormulaireCarte({
         }
         setErreurSaisie(null);
         enregistrer.mutate({
-          ...(carte ? {} : { uid, soldeInitialCents: soldeCents, origineSolde: soldeCents ? origineSolde : null, activationRequise: aActiver }),
+          ...(carte
+            ? {}
+            : { uid, soldeInitialCents: soldeCents, origineSolde: soldeCents || tiragesForfait ? origineSolde : null, activationRequise: aActiver, tiragesForfait, prixForfaitCents }),
           libelle: libelle.trim() || null,
           lieuId: lieuId ? Number(lieuId) : null,
           effet,
@@ -570,6 +593,24 @@ function FormulaireCarte({
         {effet === "DEBITE" && !carte && solde.trim() !== "" && centimes(solde) !== 0 && (
           <div className="sm:col-span-2">
             <ChoixOrigine nom="origine-solde" valeur={origineSolde} onChange={setOrigineSolde} />
+          </div>
+        )}
+        {effet === "OFFERT" && !carte && (
+          <label className="block">
+            <span className="etiquette">Forfait (tirages au total)</span>
+            <input className="champ" type="number" min={1} max={10000} placeholder="Vide : sans limite (personnel)" value={forfait} onChange={(e) => setForfait(e.target.value)} />
+            <span className="mt-1 block text-xs text-ink-2">Mode F : décompté à chaque tirage ; épuisé, la borne refuse et l&apos;invité paie par carte bancaire.</span>
+          </label>
+        )}
+        {effet === "OFFERT" && !carte && forfait.trim() !== "" && (
+          <div className="space-y-2 sm:col-span-2">
+            <ChoixOrigine nom="origine-forfait" valeur={origineSolde} onChange={setOrigineSolde} />
+            {origineSolde === "VENDU" && (
+              <label className="block w-48">
+                <span className="etiquette">Prix du forfait (€) *</span>
+                <input className="champ" inputMode="decimal" placeholder="15" value={prixForfait} onChange={(e) => setPrixForfait(e.target.value)} />
+              </label>
+            )}
           </div>
         )}
         {effet === "DEBITE" ? (
@@ -666,7 +707,7 @@ interface Detail extends Carte {
     annulationRaison: string | null;
     ventes: { id: string; transactionIdModule: string; statut: string; montantTtcCents: number }[];
   }[];
-  mouvements: { id: number; le: string; montantCents: number; soldeApresCents: number; origine: Origine | "REPORT" | null; note: string | null; par: { prenom: string | null; nom: string | null } | null }[];
+  mouvements: { id: number; le: string; montantCents: number; soldeApresCents: number; tirages: number | null; tiragesApres: number | null; origine: Origine | "REPORT" | null; note: string | null; par: { prenom: string | null; nom: string | null } | null }[];
 }
 
 interface MessageInvite {
@@ -785,6 +826,7 @@ function RemplacerCarte({ carte, onFermer, onRemplacee }: { carte: Detail; onFer
       <p>
         La carte {carte.numero} sera désactivée tout de suite.
         {carte.effet === "DEBITE" && carte.soldeCents > 0 && <> Son solde de {euros(carte.soldeCents)}{carte.soldeOffertCents > 0 && <> (dont {euros(carte.soldeOffertCents)} offerts)</>} passe à la nouvelle carte, hors CA.</>}
+        {carte.effet === "OFFERT" && !!carte.tiragesRestants && <> Ses {tirages(carte.tiragesRestants)} restants passent à la nouvelle carte.</>}
         {" "}Lieu, zone, plafonds et fin de validité sont repris.
       </p>
       <fieldset>
@@ -869,6 +911,12 @@ function DetailCarte({ id, onModifier, onCarte }: { id: number; onModifier: (c: 
         <span className="font-mono text-xl font-semibold">{c.numero}</span>
         {c.libelle && <span className="text-xl">{c.libelle}</span>}
         <Badge ton={ETATS[c.etat].ton}>{ETATS[c.etat].libelle}</Badge>
+        {c.effet === "OFFERT" && c.tiragesRestants != null && (
+          <span className="ml-auto text-right">
+            <span className="block text-2xl font-semibold tabular">{tirages(c.tiragesRestants)}</span>
+            <span className="block text-xs text-ink-2">restants sur le forfait</span>
+          </span>
+        )}
         {c.effet === "DEBITE" && (
           <span className="ml-auto text-right">
             <span className="block text-2xl font-semibold tabular">{euros(c.soldeCents)}</span>
@@ -1009,6 +1057,7 @@ function DetailCarte({ id, onModifier, onCarte }: { id: number; onModifier: (c: 
           </div>
         )}
         {c.effet === "DEBITE" && !compteClient && <Mouvement id={id} />}
+        {c.effet === "OFFERT" && !compteClient && <MouvementTirages id={id} forfait={c.tiragesRestants} />}
       </Gate>
 
       {c.messages.length > 0 && (
@@ -1087,6 +1136,36 @@ function DetailCarte({ id, onModifier, onCarte }: { id: number; onModifier: (c: 
         )}
       </div>
 
+      {c.effet === "OFFERT" && c.mouvements.some((m) => m.tirages != null) && (
+        <div>
+          <h3 className="mb-1 text-xs font-medium text-ink-2">Forfait : ajouts et retraits de tirages</h3>
+          <table className="w-full">
+            <thead className="text-left text-xs text-ink-2">
+              <tr>
+                <th className="py-1.5 pr-3 font-medium">Date</th>
+                <th className="py-1.5 pr-3 text-right font-medium">Tirages</th>
+                <th className="py-1.5 pr-3 text-right font-medium">Restants après</th>
+                <th className="py-1.5 pr-3 text-right font-medium">Prix</th>
+                <th className="py-1.5 pr-3 font-medium">Origine</th>
+                <th className="py-1.5 font-medium">Note</th>
+              </tr>
+            </thead>
+            <tbody className="tabular">
+              {c.mouvements.filter((m) => m.tirages != null).map((m) => (
+                <tr key={m.id} className="border-t border-line">
+                  <td className="py-1.5 pr-3">{dateHeure(m.le)}{m.par && <span className="block text-xs text-ink-2">{nomDe(m.par)}</span>}</td>
+                  <td className={`py-1.5 pr-3 text-right ${m.tirages! < 0 ? "text-bad" : ""}`}>{m.tirages! > 0 ? "+" : ""}{nombre(m.tirages!)}</td>
+                  <td className="py-1.5 pr-3 text-right">{m.tiragesApres != null ? nombre(m.tiragesApres) : "—"}</td>
+                  <td className="py-1.5 pr-3 text-right">{m.montantCents ? euros(m.montantCents) : "—"}</td>
+                  <td className="py-1.5 pr-3">{m.origine ? ORIGINES[m.origine] : <span className="text-ink-muted">—</span>}</td>
+                  <td className="py-1.5 text-ink-2">{m.note ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {c.effet === "DEBITE" && (
         <div>
           <h3 className="mb-1 text-xs font-medium text-ink-2">Crédits et retraits ({c.mouvements.length})</h3>
@@ -1163,6 +1242,68 @@ function Mouvement({ id }: { id: number }) {
       <div className="mt-2">
         <ChoixOrigine nom={`origine-credit-${id}`} valeur={origine} onChange={setOrigine} />
         <p className="text-xs text-ink-2">L&apos;origine sert seulement pour « Créditer ».</p>
+      </div>
+      {erreurSaisie && <p className="mt-2 text-sm text-bad">{erreurSaisie}</p>}
+      {envoyer.error && <Erreur erreur={envoyer.error} />}
+    </div>
+  );
+}
+
+/**
+ * Forfait de tirages (mode F) : ajouter des tirages (forfait vendu au lieu, geste) ou en retirer. Sur une carte de
+ * tirages offerts sans forfait (personnel), un ajout lui en crée un : elle sera alors limitée à ces tirages.
+ */
+function MouvementTirages({ id, forfait }: { id: number; forfait: number | null }) {
+  const client = useQueryClient();
+  const [nb, setNb] = useState("");
+  const [prix, setPrix] = useState("");
+  const [note, setNote] = useState("");
+  const [origine, setOrigine] = useState<Origine | "">("");
+  const [erreurSaisie, setErreurSaisie] = useState<string | null>(null);
+  const envoyer = useMutation({
+    mutationFn: (corps: Record<string, unknown>) => api(`/cartes-lieu/${id}/tirages`, { method: "POST", json: corps }),
+    onSuccess: () => {
+      setNb("");
+      setPrix("");
+      setNote("");
+      setOrigine("");
+      client.invalidateQueries({ queryKey: ["cartes-lieu"] });
+    },
+  });
+  const soumettre = (signe: 1 | -1) => {
+    const n = Number(nb);
+    if (!Number.isInteger(n) || n < 1) return setErreurSaisie("Saisissez un nombre de tirages, 1 ou plus.");
+    if (signe > 0 && !origine) return setErreurSaisie("Indiquez l'origine des tirages : vendu, offert ou test.");
+    const prixCents = signe > 0 && origine === "VENDU" ? centimes(prix) : null;
+    if (signe > 0 && origine === "VENDU" && prixCents == null) return setErreurSaisie("Indiquez le prix payé pour ces tirages (il entre dans le CA).");
+    if (signe < 0 && forfait == null) return setErreurSaisie("Cette carte n'a pas de forfait.");
+    if (signe > 0 && forfait == null && !confirm("Cette carte n'a pas de forfait : elle sera limitée aux tirages ajoutés. Continuer ?")) return;
+    setErreurSaisie(null);
+    envoyer.mutate({ tirages: signe * n, origine: signe > 0 ? origine : null, prixCents, note: note.trim() || null });
+  };
+  return (
+    <div className="mt-3 rounded-md border border-line p-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="block w-28">
+          <span className="etiquette">Tirages</span>
+          <input className="champ" type="number" min={1} max={10000} placeholder="5" value={nb} onChange={(e) => setNb(e.target.value)} />
+        </label>
+        {origine === "VENDU" && (
+          <label className="block w-28">
+            <span className="etiquette">Prix (€)</span>
+            <input className="champ" inputMode="decimal" placeholder="15" value={prix} onChange={(e) => setPrix(e.target.value)} />
+          </label>
+        )}
+        <label className="block min-w-48 flex-1">
+          <span className="etiquette">Note</span>
+          <input className="champ" maxLength={500} placeholder="Formule anniversaire, geste commercial…" value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <button type="button" className="bouton" disabled={envoyer.isPending} onClick={() => soumettre(1)}>Ajouter des tirages</button>
+        {forfait != null && <button type="button" className="bouton-second" disabled={envoyer.isPending} onClick={() => soumettre(-1)}>Retirer</button>}
+      </div>
+      <div className="mt-2">
+        <ChoixOrigine nom={`origine-tirages-${id}`} valeur={origine} onChange={setOrigine} />
+        <p className="text-xs text-ink-2">L&apos;origine sert seulement pour « Ajouter des tirages ». Un forfait vendu entre dans le CA par son prix.</p>
       </div>
       {erreurSaisie && <p className="mt-2 text-sm text-bad">{erreurSaisie}</p>}
       {envoyer.error && <Erreur erreur={envoyer.error} />}
