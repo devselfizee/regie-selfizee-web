@@ -6,6 +6,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryR
 import { api, fichierProtege, libelleTypeMedia, qs, telecharger, type MediaDetail, type MediaResume, type PageMedias, type ResumeMedias } from "@/lib/api";
 import { Badge, Chargement, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
+import { FlecheModale, useGlissement } from "@/components/NavigationModale";
 import { usePerm } from "@/lib/perms";
 import { dateHeure, euros, GRATUITES, libelleMoyen, nombre } from "@/lib/format";
 import { GalerieBooth, libelleCreneauBooth } from "@/components/GalerieBooth";
@@ -70,13 +71,14 @@ export function GalerieMedias({ lieuId, evenementId }: { lieuId: number; eveneme
   const [au, setAu] = useState("");
   const [tests, setTests] = useState(false);
   const [vente, setVente] = useState("");
+  const [impression, setImpression] = useState("");
   const [page, setPage] = useState(1);
 
   const resume = useQuery({ queryKey: ["medias-resume", lieuId], queryFn: () => api<ResumeMedias>(`/lieux/${lieuId}/medias/resume`) });
   // Créneau booth choisi (« booth:<id> ») : ses photos sont lues chez Booth, pas dans la table des médias
   const estBooth = evenement.startsWith("booth:");
   const creneauBooth = estBooth ? (resume.data?.booth?.find((b) => `booth:${b.id}` === evenement) ?? null) : null;
-  const filtres = { evenement, type, du, au, tests: tests ? "1" : "", vente, page, parPage: PAR_PAGE };
+  const filtres = { evenement, type, du, au, tests: tests ? "1" : "", vente, impression, page, parPage: PAR_PAGE };
   const liste = useQuery({
     queryKey: ["medias", lieuId, filtres],
     queryFn: () => api<PageMedias>(`/lieux/${lieuId}/medias${qs(filtres)}`),
@@ -181,6 +183,7 @@ export function GalerieMedias({ lieuId, evenementId }: { lieuId: number; eveneme
                 <option value="sans">Sans vente</option>
               </select>
             </label>
+            <FiltreImpression id="galerie-impression" valeur={impression} changer={changer(setImpression)} />
             <label className="flex items-center gap-2 pb-2 text-sm">
               <input type="checkbox" checked={tests} onChange={(e) => changer(setTests)(e.target.checked)} />
               Montrer les séances de test
@@ -203,6 +206,7 @@ export function GalerieMedias({ lieuId, evenementId }: { lieuId: number; eveneme
           liste={liste}
           page={page}
           setPage={setPage}
+          voirManquants={impression === "manquants" ? undefined : () => changer(setImpression)("manquants")}
           vide={total === 0 ? `Aucun média reçu pour ${evenementId ? "cet événement" : "ce lieu"}. Ils arrivent quelques minutes après chaque séance sur la borne.` : "Aucun média ne correspond à ces filtres."}
         />
       )}
@@ -211,16 +215,62 @@ export function GalerieMedias({ lieuId, evenementId }: { lieuId: number; eveneme
 }
 
 /**
- * Grille de médias commune à la galerie d'un lieu et à la page « Photos » (tous lieux) : ventes sur les filtres,
- * vignettes (payée, test), pages, et la fiche d'un média avec les flèches du clavier (y compris d'une page à l'autre).
- * `avecLieu` : le lieu sous chaque vignette (page tous lieux).
+ * Filtre « Impression » de la galerie et de la page « Photos » (retour du 11/12 : voir les photos achetées et
+ * imprimées, et celles qui ne l'ont pas été). « Tirages manquants » : séance payée dont un tirage payé n'est pas parti
+ * à l'imprimante (aucun, ou une partie).
  */
-export function GrilleMedias({ liste, page, setPage, vide, avecLieu = false }: {
+export function FiltreImpression({ id, valeur, changer }: { id: string; valeur: string; changer: (v: string) => void }) {
+  return (
+    <label className="block w-48">
+      <span className="etiquette">Impression</span>
+      <select id={id} className="champ" value={valeur} onChange={(e) => changer(e.target.value)}>
+        <option value="">Toutes les séances</option>
+        <option value="imprimee">Imprimées</option>
+        <option value="manquants">Payées, tirages manquants</option>
+      </select>
+    </label>
+  );
+}
+
+/** Tirages payés de la séance : imprimés + manquants */
+const tiragesPayes = (i: NonNullable<MediaResume["impression"]>) => (i.tirages ?? 0) + i.manquants;
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+const NOTE_IMPRESSION = "Tirages partis à l'imprimante : la borne ne signale pas encore un bourrage ou une fin de papier";
+
+/** Badge d'impression d'une vignette : tirages imprimés, ou tirages payés qui ne sont pas sortis (orange). */
+function BadgeImpression({ i }: { i: MediaResume["impression"] }) {
+  if (!i) return null;
+  if (i.manquants > 0) {
+    return (
+      <span
+        className="rounded bg-warn-bg px-1.5 py-0.5 text-[0.65rem] font-semibold text-warn-ink"
+        title={`Séance payée pour ${pluriel(tiragesPayes(i), "tirage")}, ${i.tirages ? `${i.tirages} seulement imprimé${i.tirages > 1 ? "s" : ""}` : "aucun imprimé"}`}
+      >
+        {i.tirages ? `Imprimée ${i.tirages}/${tiragesPayes(i)}` : "Non imprimée"}
+      </span>
+    );
+  }
+  if (!i.tirages) return null;
+  return (
+    <span className="rounded bg-ink/70 px-1.5 py-0.5 text-[0.65rem] font-medium text-white" title={`${pluriel(i.tirages, "tirage")} · ${NOTE_IMPRESSION}`}>
+      Imprimée{i.tirages > 1 ? ` ×${i.tirages}` : ""}
+    </span>
+  );
+}
+
+/**
+ * Grille de médias commune à la galerie d'un lieu et à la page « Photos » (tous lieux) : ventes sur les filtres,
+ * vignettes (payée, imprimée, test), pages, et la fiche d'un média avec les flèches du clavier (y compris d'une page
+ * à l'autre). `avecLieu` : le lieu sous chaque vignette (page tous lieux) ; `voirManquants` : passe au filtre des
+ * séances payées aux tirages manquants (lien du compteur).
+ */
+export function GrilleMedias({ liste, page, setPage, vide, avecLieu = false, voirManquants }: {
   liste: UseQueryResult<PageMedias>;
   page: number;
   setPage: (p: number) => void;
   vide: ReactNode;
   avecLieu?: boolean;
+  voirManquants?: () => void;
 }) {
   const [ouvert, setOuvert] = useState<string | null>(null);
   // Média à ouvrir une fois la page voisine chargée (flèches au bord d'une page)
@@ -259,6 +309,18 @@ export function GrilleMedias({ liste, page, setPage, vide, avecLieu = false }: {
           <span className="font-semibold tabular text-ink">{nombre(liste.data.ventes.seancesPayees)}</span> séance{liste.data.ventes.seancesPayees > 1 ? "s" : ""} payée
           {liste.data.ventes.seancesPayees > 1 ? "s" : ""} · <span className="font-semibold tabular text-ink">{euros(liste.data.ventes.montantTtcCents)}</span> encaissés
           <span className="text-ink-muted"> (sur ces filtres, ventes acceptées hors cartes de test)</span>
+          {liste.data.ventes.tiragesManquants > 0 && (
+            <>
+              {" · "}
+              {voirManquants ? (
+                <button type="button" className="font-medium text-warn-ink underline-offset-2 hover:underline" onClick={voirManquants}>
+                  {pluriel(liste.data.ventes.tiragesManquants, "séance payée")} avec des tirages non imprimés
+                </button>
+              ) : (
+                <span className="font-medium text-warn-ink">{pluriel(liste.data.ventes.tiragesManquants, "séance payée")} avec des tirages non imprimés</span>
+              )}
+            </>
+          )}
         </p>
       )}
 
@@ -284,16 +346,19 @@ export function GrilleMedias({ liste, page, setPage, vide, avecLieu = false }: {
                     <span className="rounded bg-ink/70 px-1.5 py-0.5 text-[0.65rem] font-medium text-white">{libelleTypeMedia(m.type)}</span>
                     {m.test && <span className="rounded bg-warn-bg px-1.5 py-0.5 text-[0.65rem] font-medium text-warn-ink">test</span>}
                   </span>
-                  {m.venteSeance && (
-                    <span
-                      className="absolute top-1 right-1 rounded bg-ok-bg px-1.5 py-0.5 text-[0.65rem] font-semibold text-ok-ink"
-                      title={`Séance payée${m.venteSeance.paiements > 1 ? ` (${m.venteSeance.paiements} paiements)` : ""}${
-                        m.venteSeance.approximatif ? " · rapprochée par l'heure : paiement de cette borne juste après la prise de vue" : ""
-                      }`}
-                    >
-                      Payée · {euros(m.venteSeance.montantTtcCents)}
-                    </span>
-                  )}
+                  <span className="absolute top-1 right-1 flex flex-col items-end gap-1">
+                    {m.venteSeance && (
+                      <span
+                        className="rounded bg-ok-bg px-1.5 py-0.5 text-[0.65rem] font-semibold text-ok-ink"
+                        title={`Séance payée${m.venteSeance.paiements > 1 ? ` (${m.venteSeance.paiements} paiements)` : ""}${
+                          m.venteSeance.approximatif ? " · rapprochée par l'heure : paiement de cette borne juste après la prise de vue" : ""
+                        }`}
+                      >
+                        Payée · {euros(m.venteSeance.montantTtcCents)}
+                      </span>
+                    )}
+                    <BadgeImpression i={m.impression} />
+                  </span>
 
                 </button>
                 {avecLieu && m.lieu && (
@@ -350,7 +415,13 @@ function Vignette({ m }: { m: MediaResume }) {
   );
 }
 
-/** Fiche d'un média ; `precedent` / `suivant` : flèches ← → du clavier et boutons, absents au bout de la liste. */
+/** Largeur de la fenêtre d'un média (classeLargeur de sa Modale, à partir d'une tablette), pour placer les flèches */
+const LARGEUR_FICHE = "min(72rem, 100vw - 8rem)";
+
+/**
+ * Fiche d'un média ; `precedent` / `suivant` : flèches ← → du clavier, flèches sur les côtés et glissement du doigt,
+ * absents au bout de la liste.
+ */
 function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: string; onFermer: () => void; precedent?: () => void; suivant?: () => void; position?: string }) {
   const relance = usePerm("medias.manage");
   const client = useQueryClient();
@@ -406,17 +477,19 @@ function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: s
   }, [uuid, m]);
 
   const titre = m ? `${libelleTypeMedia(m.type)} · ${m.datePhoto ? dateHeure(m.datePhoto) : m.filename}` : "Média";
+  // Sur téléphone : glisser le doigt pour passer au média voisin (retour du 11/12)
+  const glisser = useGlissement(precedent, suivant);
 
   return (
     // Fenêtre très large et photo à hauteur d'écran (retour du 04/12 : la photo était trop petite) ; à partir d'une
     // tablette, 4rem de marge de chaque côté pour les flèches posées à l'extérieur de la fenêtre
     <Modale titre={titre} ouverte onFermer={onFermer} classeLargeur="w-[calc(100vw-2rem)] sm:w-[min(72rem,calc(100vw-8rem))]">
-      <div className="p-4">
+      <div className="p-4" {...glisser}>
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
           {/* Flèches à gauche et à droite de la fenêtre (retours du 04/12 : ni en bas, ni sur la photo), présentes aussi
               pendant le chargement du média suivant pour enchaîner les clics */}
-          {precedent && <Fleche sens="precedent" onClick={precedent} />}
-          {suivant && <Fleche sens="suivant" onClick={suivant} />}
+          {precedent && <FlecheModale sens="precedent" onClick={precedent} largeur={LARGEUR_FICHE} libelle="Média précédent (←)" />}
+          {suivant && <FlecheModale sens="suivant" onClick={suivant} largeur={LARGEUR_FICHE} libelle="Média suivant (→)" />}
           <div className="flex min-h-64 items-center justify-center rounded-md bg-surface-2">
             {detail.error ? (
               <Erreur erreur={detail.error} />
@@ -498,6 +571,11 @@ function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: s
                   </span>
                 )}
               </Ligne>
+              {(m.jsonRecu || m.numeriqueSeul || m.impression?.tirages != null) && (
+                <Ligne l="Impression">
+                  <LigneImpression m={m} />
+                </Ligne>
+              )}
               {m.envois && m.envois.adresses > 0 && (
                 <Ligne l="E-mails">
                   <span>
@@ -529,6 +607,7 @@ function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: s
             <span className="mr-auto text-sm text-ink-2">
               <span className="tabular">{position}</span>
               <span className="hidden text-xs text-ink-muted sm:inline"> · aussi avec les flèches ← → du clavier</span>
+              <span className="text-xs text-ink-muted sm:hidden"> · glissez pour changer</span>
             </span>
           )}
           {/* Un fichier supprimé ne se retélécharge pas */}
@@ -551,32 +630,27 @@ function DetailMedia({ uuid, onFermer, precedent, suivant, position }: { uuid: s
   );
 }
 
-/**
- * Flèche ronde à l'extérieur de la fenêtre, sur le fond, à mi-hauteur. En position fixe, elle n'est pas coupée par le
- * défilement de la fenêtre ; un clic dessus ne ferme pas la fenêtre (la cible n'est pas le <dialog>). Elle se cale à
- * 0,5rem du bord de la fenêtre, dont la largeur est celle donnée à la Modale ; sur téléphone, faute de place, elle
- * déborde sur le bord de la fenêtre.
- */
-function Fleche({ sens, onClick }: { sens: "precedent" | "suivant"; onClick: () => void }) {
-  const libelle = sens === "precedent" ? "Média précédent (←)" : "Média suivant (→)";
-  // 3rem de flèche + 0,5rem d'écart avec la fenêtre, dans les 4rem de marge laissés par la Modale
-  const place =
-    sens === "precedent"
-      ? "left-1 sm:left-[max(0.25rem,calc((100%_-_min(72rem,100vw_-_8rem))_/_2_-_3.5rem))]"
-      : "right-1 sm:right-[max(0.25rem,calc((100%_-_min(72rem,100vw_-_8rem))_/_2_-_3.5rem))]";
-  // Couleur de l'application, chevron épais, réaction au survol et au clic (retour du 04/12 : « trop triste »)
+/** Impression de la séance dans la fiche : tirages imprimés (date, imprimante), ou tirages payés pas sortis. */
+function LigneImpression({ m }: { m: MediaDetail }) {
+  const i = m.impression;
+  if (m.numeriqueSeul) return <span>Achat numérique seul, sans tirage</span>;
+  if (!i || i.tirages === null) return <span className="text-ink-muted">Pas renseignée par la borne</span>;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={libelle}
-      title={libelle}
-      className={`fixed top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-accent text-accent-ink shadow-xl ring-4 ring-white/25 transition hover:scale-110 hover:brightness-110 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${place}`}
-    >
-      <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-        <path d={sens === "precedent" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
-      </svg>
-    </button>
+    <span>
+      {i.manquants > 0 ? (
+        <span className="font-medium text-warn-ink">
+          {i.tirages ? `${i.tirages} imprimé${i.tirages > 1 ? "s" : ""} sur ${pluriel(tiragesPayes(i), "tirage")} payé${tiragesPayes(i) > 1 ? "s" : ""}` : `Payée, non imprimée (${pluriel(tiragesPayes(i), "tirage")} payé${tiragesPayes(i) > 1 ? "s" : ""})`}
+        </span>
+      ) : i.tirages > 0 ? (
+        <span title={NOTE_IMPRESSION}>
+          Imprimée · {pluriel(i.tirages, "tirage")}
+          {m.datePrint && ` · ${dateHeure(m.datePrint)}`}
+        </span>
+      ) : (
+        <span>Pas imprimée</span>
+      )}
+      {m.imprimante && <span className="block text-xs text-ink-muted">Imprimante : {m.imprimante}</span>}
+    </span>
   );
 }
 

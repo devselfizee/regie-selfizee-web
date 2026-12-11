@@ -1262,15 +1262,20 @@ export interface MediaResume {
   /** Vignette JPEG en data URL ; null pour une vidéo, un média pas encore téléchargé ou purgé */
   vignette: string | null;
   /** Séance payée (ventes acceptées, hors cartes de test) : total encaissé ; dans la liste de la galerie seulement */
-  venteSeance?: { montantTtcCents: number; paiements: number; moyenPaiement: string; approximatif?: boolean } | null;
+  venteSeance?: { montantTtcCents: number; paiements: number; moyenPaiement: string; tirages: number; approximatif?: boolean } | null;
+  /**
+   * Impression de la séance : tirages partis à l'imprimante (count_print du JSON, ou parcours ; null : la borne ne l'a pas
+   * dit) et tirages payés qui n'en sont pas sortis (0 : rien ne manque). Un bourrage n'est pas encore signalé par la borne.
+   */
+  impression?: { tirages: number | null; manquants: number } | null;
   /** Lieu du média (liste de la galerie et page « Photos ») */
   lieu?: { id: number; enseigne: string; ville: string | null } | null;
 }
 
 export interface PageMedias {
   total: number;
-  /** Séances payées et montant encaissé sur les filtres choisis (hors filtre « vente ») */
-  ventes: { seancesPayees: number; montantTtcCents: number };
+  /** Séances payées, montant encaissé et séances payées aux tirages manquants, sur les filtres (hors filtres vente et impression) */
+  ventes: { seancesPayees: number; montantTtcCents: number; tiragesManquants: number };
   /** Types de média présents sur les filtres (choix du filtre « Type ») */
   types: string[];
   page: number;
@@ -1338,6 +1343,8 @@ export interface MediaDetail extends MediaResume {
   pageSouvenir: string | null;
   /** Achat numérique sans tirage (digital_only du JSON) */
   numeriqueSeul: boolean;
+  /** Imprimante du premier tirage (bornes récentes) : modèle, sinon file d'impression */
+  imprimante: string | null;
   /** E-mails de la séance : inscriptions (page souvenir, ou adresses tapées sur la borne) et leurs envois */
   envois: { adresses: number; borne: number; envoyes: number; enAttente: number };
   dateSave: string | null;

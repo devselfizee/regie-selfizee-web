@@ -7,10 +7,10 @@ import { jour } from "@/lib/format";
 import { PageGuard } from "@/lib/perms";
 import { EnTete } from "@/components/Etat";
 import { FiltresPage, useFiltresPage } from "@/components/FiltresPage";
-import { GrilleMedias, PAR_PAGE } from "@/components/GalerieMedias";
+import { FiltreImpression, GrilleMedias, PAR_PAGE } from "@/components/GalerieMedias";
 
 // Page « Photos » du menu (retour du 13/11) : les dernières photos et vidéos de toutes les bornes, tous lieux confondus,
-// avec les filtres habituels (parc, lieu, période) et ceux de la galerie (type, ventes, séances de test). Les lieux
+// avec les filtres habituels (parc, lieu, période) et ceux de la galerie (type, ventes, impression, séances de test). Les lieux
 // visibles suivent les droits : tous, ceux du commercial, ou le lieu du partenaire. Un clic sur le lieu ouvre ses photos.
 
 export default function PagePhotos() {
@@ -25,9 +25,10 @@ function Photos() {
   const f = useFiltresPage("7j");
   const [type, setType] = useState("");
   const [vente, setVente] = useState("");
+  const [impression, setImpression] = useState("");
   const [tests, setTests] = useState(false);
   const [page, setPage] = useState(1);
-  const filtres = { du: f.du, au: f.au, parc: f.parc, lieuId: f.lieuId, type, vente, tests: tests ? "1" : "", page, parPage: PAR_PAGE };
+  const filtres = { du: f.du, au: f.au, parc: f.parc, lieuId: f.lieuId, type, vente, impression, tests: tests ? "1" : "", page, parPage: PAR_PAGE };
   const liste = useQuery({
     queryKey: ["photos", filtres],
     queryFn: () => api<PageMedias>(`/medias${qs(filtres)}`),
@@ -68,6 +69,7 @@ function Photos() {
               <option value="sans">Sans vente</option>
             </select>
           </label>
+          <FiltreImpression id="photos-impression" valeur={impression} changer={changer(setImpression)} />
           <label className="flex items-center gap-2 pb-2 text-sm">
             <input id="photos-tests" type="checkbox" checked={tests} onChange={(e) => changer(setTests)(e.target.checked)} />
             Montrer les séances de test
@@ -78,6 +80,7 @@ function Photos() {
           page={page}
           setPage={setPage}
           avecLieu
+          voirManquants={impression === "manquants" ? undefined : () => changer(setImpression)("manquants")}
           vide="Aucune photo sur cette période avec ces filtres. Les photos arrivent quelques minutes après chaque séance sur la borne."
         />
       </div>

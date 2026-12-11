@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, qs, type CreneauBoothGalerie, type PagePhotosBooth, type PhotoBooth } from "@/lib/api";
 import { Chargement, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
+import { FlecheModale, LARGEUR_MODALE_LARGE, useGlissement } from "@/components/NavigationModale";
 import { dateHeure, nombre } from "@/lib/format";
 
 // Galerie d'un créneau booth (docs/photos-booth-dans-regie.md de l'API) : un événement booth tourne sur une borne du
@@ -137,7 +138,7 @@ function VignetteBooth({ p }: { p: PhotoBooth }) {
   );
 }
 
-/** Une photo booth en grand ; ← → du clavier pour passer à la voisine sur la page */
+/** Une photo booth en grand ; ← → du clavier, flèches sur les côtés ou glissement du doigt pour passer à la voisine sur la page */
 function DetailPhotoBooth({ p, onFermer, precedent, suivant, position }: { p: PhotoBooth; onFermer: () => void; precedent?: () => void; suivant?: () => void; position?: string }) {
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
@@ -155,10 +156,16 @@ function DetailPhotoBooth({ p, onFermer, precedent, suivant, position }: { p: Ph
     return () => window.removeEventListener("keydown", touche);
   }, [precedent, suivant]);
 
+  // Sur téléphone : glisser le doigt pour passer à la photo voisine (retour du 11/12)
+  const glisser = useGlissement(precedent, suivant);
+
   const source = p.urlPhoto ?? p.urlVignette;
   return (
     <Modale titre={`Photo chez Booth${position ? ` · ${position}` : ""}`} ouverte onFermer={onFermer} large>
-      <div className="-m-4">
+      {/* Flèches à mi-hauteur de l'écran, comme la fiche d'un média : plus de boutons en bas à aller chercher */}
+      {precedent && <FlecheModale sens="precedent" onClick={precedent} largeur={LARGEUR_MODALE_LARGE} libelle="Photo précédente (←)" />}
+      {suivant && <FlecheModale sens="suivant" onClick={suivant} largeur={LARGEUR_MODALE_LARGE} libelle="Photo suivante (→)" />}
+      <div className="-m-4" {...glisser}>
         <div className="flex min-h-40 items-center justify-center bg-[#1c1630] p-4">
           {source && p.video ? (
             <video src={source} controls playsInline className="max-h-[60vh] w-auto rounded shadow-lg" />
@@ -197,14 +204,10 @@ function DetailPhotoBooth({ p, onFermer, precedent, suivant, position }: { p: Ph
             </p>
           )}
           {(precedent || suivant) && (
-            <div className="flex justify-between">
-              <button type="button" className="bouton-second" disabled={!precedent} onClick={precedent}>
-                ← Précédente
-              </button>
-              <button type="button" className="bouton-second" disabled={!suivant} onClick={suivant}>
-                Suivante →
-              </button>
-            </div>
+            <p className="text-xs text-ink-muted">
+              <span className="hidden sm:inline">Photo voisine : flèches sur les côtés ou ← → du clavier</span>
+              <span className="sm:hidden">Glissez pour passer à la photo voisine</span>
+            </p>
           )}
         </div>
       </div>
