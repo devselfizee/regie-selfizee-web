@@ -7,8 +7,9 @@ import s from "./carte.module.css";
 
 // Page de l'invité d'une carte du lieu (avenant « gestion des cartes » du 07/12/2026, § 5 ; maquette cartes-lieu-v1.html) :
 // ouverte en scannant le QR code au dos de la carte, sans compte. Crédit, validité, passages, et quatre pages d'aide.
-// Pas encore de recharge en ligne (mode C) : le prestataire de paiement n'est pas choisi. Mentions légales et conditions
-// de vente à ajouter dans « À propos » avant la mise en service (à fournir par l'exploitant).
+// Recharge en ligne (mode C) par Stripe Checkout, seulement si l'API la propose (Stripe configuré, carte qui débite) : la
+// carte est créditée à la confirmation de Stripe, la page attend ensuite le crédit. Mentions légales et conditions de
+// vente à ajouter dans « À propos » avant la mise en service (à fournir par l'exploitant).
 
 const PUBLIC_URL = `${API_URL.replace(/\/api$/, "")}/public/v1/cartes`;
 const CONTACT = "contact@selfizee.fr";
@@ -31,7 +32,11 @@ type Carte =
       zone: "LIEU" | "GROUPE" | "RESEAU";
       lieuxGroupe: string[] | null;
       passages: Passage[];
+      /** Mode C : packs de recharge en ligne ; absent si la recharge n'est pas proposée */
+      recharge?: Recharge | null;
     };
+type Pack = { id: number; libelle: string | null; prixCents: number; creditCents: number; populaire: boolean; photos: number; economie: number };
+type Recharge = { prixPhotoCents: number; test: boolean; packs: Pack[] };
 type Vue = "carte" | "comment" | "assistance" | "apropos" | "vieprivee";
 
 const euros = (c: number) => (c / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
@@ -45,19 +50,32 @@ export default function PageCarte() {
   const [carte, setCarte] = useState<Carte | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [vue, setVue] = useState<Vue>("carte");
+  // Retour de la page de paiement Stripe (?paiement=ok | annule)
+  const [paiement, setPaiement] = useState<"ok" | "annule" | null>(null);
 
   useEffect(() => {
     let annule = false;
-    fetch(`${PUBLIC_URL}/${encodeURIComponent(jeton)}`)
-      .then(async (r) => {
-        const json = await r.json().catch(() => ({}));
-        if (annule) return;
-        if (r.ok) setCarte(json as Carte);
-        else setErreur((json as { message?: string }).message ?? "On ne trouve pas cette carte. Scanne à nouveau le QR code au dos.");
-      })
-      .catch(() => !annule && setErreur("Pas de connexion. Réessaie dans un instant."));
+    const charger = () =>
+      fetch(`${PUBLIC_URL}/${encodeURIComponent(jeton)}`)
+        .then(async (r) => {
+          const json = await r.json().catch(() => ({}));
+          if (annule) return;
+          if (r.ok) setCarte(json as Carte);
+          else setErreur((json as { message?: string }).message ?? "On ne trouve pas cette carte. Scanne à nouveau le QR code au dos.");
+        })
+        .catch(() => !annule && setErreur("Pas de connexion. Réessaie dans un instant."));
+    const retour = new URLSearchParams(window.location.search).get("paiement");
+    const minuteries: ReturnType<typeof setTimeout>[] = [];
+    const retourPaiement = retour === "ok" || retour === "annule" ? retour : null;
+    if (retourPaiement) {
+      window.history.replaceState(null, "", window.location.pathname);
+      // Le crédit arrive par Stripe, en général en quelques secondes : la page se recharge un moment
+      if (retourPaiement === "ok") for (let i = 1; i <= 8; i++) minuteries.push(setTimeout(charger, i * 3000));
+    }
+    charger().then(() => !annule && retourPaiement && setPaiement(retourPaiement));
     return () => {
       annule = true;
+      minuteries.forEach(clearTimeout);
     };
   }, [jeton]);
 
@@ -77,7 +95,16 @@ export default function PageCarte() {
         {erreur && <div className={s.bloc}><p>{erreur}</p></div>}
         {!erreur && !carte && <div className={s.bloc}><p>Chargement de ta carte…</p></div>}
 
-        {carte && vue === "carte" && <VueCarte carte={carte} onAide={() => aller("assistance")} />}
+        {vue === "carte" && paiement === "ok" && (
+          <div className={`${s.bloc} ${s.envoye}`} role="status">
+            <h2>Paiement reçu, merci !</h2>
+            <p>Ton crédit arrive sur ta carte dans quelques secondes. Tu reçois le reçu par e-mail si tu l&apos;as donné.</p>
+          </div>
+        )}
+        {vue === "carte" && paiement === "annule" && (
+          <div className={s.bloc} role="status"><p>Paiement annulé : rien n&apos;a été débité.</p></div>
+        )}
+        {carte && vue === "carte" && <VueCarte jeton={jeton} carte={carte} onAide={() => aller("assistance")} />}
         {vue === "comment" && <Comment carte={carte} />}
         {vue === "assistance" && <Assistance jeton={jeton} carte={carte} />}
         {vue === "apropos" && <APropos onAide={() => aller("assistance")} />}
@@ -108,7 +135,7 @@ function Pass({ numero, children }: { numero: string; children?: ReactNode }) {
   );
 }
 
-function VueCarte({ carte, onAide }: { carte: Carte; onAide: () => void }) {
+function VueCarte({ jeton, carte, onAide }: { jeton: string; carte: Carte; onAide: () => void }) {
   if (carte.etat === "a_activer") {
     return (
       <>
@@ -161,6 +188,8 @@ function VueCarte({ carte, onAide }: { carte: Carte; onAide: () => void }) {
         </div>
       </Pass>
 
+      {carte.recharge && <RechargerCarte jeton={jeton} recharge={carte.recharge} />}
+
       <div className={s.bloc}>
         <ol className={s.etapes}>
           <li><span><b>Fais tes photos</b>Installe-toi devant l&apos;appareil Selfizee de « {carte.lieu} » et choisis tes photos.</span></li>
@@ -192,6 +221,78 @@ function VueCarte({ carte, onAide }: { carte: Carte; onAide: () => void }) {
         <button type="button" className={s.lien} onClick={onAide}>Carte perdue ou un souci ?</button>
       </p>
     </>
+  );
+}
+
+/**
+ * Recharge en ligne (§ 5) : packs définis par Selfizee, nombre de photos et économie sur chaque tuile, prix d'une photo,
+ * e-mail facultatif pour le reçu, ligne d'acceptation avant le paiement (pas de remboursement une fois le crédit utilisé).
+ */
+function RechargerCarte({ jeton, recharge }: { jeton: string; recharge: Recharge }) {
+  const [choix, setChoix] = useState<number | null>(recharge.packs.find((p) => p.populaire)?.id ?? recharge.packs[0]?.id ?? null);
+  const [email, setEmail] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const pack = recharge.packs.find((p) => p.id === choix) ?? null;
+  const payer = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!pack) return;
+    setEnvoi(true);
+    setErreur(null);
+    try {
+      const r = await fetch(`${PUBLIC_URL}/${encodeURIComponent(jeton)}/recharge`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packId: pack.id, email: email.trim() }),
+      });
+      const json = (await r.json().catch(() => ({}))) as { url?: string; message?: string };
+      if (r.ok && json.url) {
+        window.location.assign(json.url);
+        return;
+      }
+      setErreur(json.message ?? "Le paiement ne répond pas. Réessaie dans un instant.");
+    } catch {
+      setErreur("Pas de connexion. Réessaie dans un instant.");
+    }
+    setEnvoi(false);
+  };
+  return (
+    <form className={s.bloc} onSubmit={payer}>
+      <h2>Recharger ma carte</h2>
+      {recharge.test && <p className={s.test}>Mode test : aucun vrai paiement.</p>}
+      <div className={s.tuiles} role="radiogroup" aria-label="Pack">
+        {recharge.packs.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="radio"
+            aria-checked={choix === p.id}
+            className={`${s.tuile} ${choix === p.id ? s.tuileChoisie : ""}`}
+            onClick={() => setChoix(p.id)}
+          >
+            {p.populaire && <small className={s.populaire}>Populaire</small>}
+            <b>{p.libelle || photos(p.photos)}</b>
+            <span className={s.prixLigne}>
+              {euros(p.prixCents)}
+              {p.economie > 0 && <><s>{euros(p.creditCents)}</s><em className={s.pastille}>−{p.economie} %</em></>}
+            </span>
+          </button>
+        ))}
+      </div>
+      <p className={s.note}>1 photo = {euros(recharge.prixPhotoCents)}. Le prix d&apos;une photo peut changer d&apos;un lieu à l&apos;autre ; tu en as souvent plus quand tu en imprimes plusieurs d&apos;un coup.</p>
+      <label className={s.champ}>
+        <span>E-mail pour le reçu (facultatif)</span>
+        <input type="email" autoComplete="email" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      {erreur && <p className={s.erreur}>{erreur}</p>}
+      <button className={s.bouton} disabled={!pack || envoi}>{envoi ? "Un instant…" : pack ? `Payer ${euros(pack.prixCents)}` : "Choisis un pack"}</button>
+      {pack && (
+        <p className={s.note} style={{ marginTop: 10 }}>
+          {photos(pack.photos)} sur ta carte{pack.creditCents > pack.prixCents ? ` · tu économises ${euros(pack.creditCents - pack.prixCents)}` : ""}. Ton crédit est sur ta carte dès le paiement.
+        </p>
+      )}
+      <p className={s.note}>En payant, tu demandes que ton crédit soit utilisable tout de suite. Il n&apos;est pas remboursable une fois utilisé.</p>
+    </form>
   );
 }
 

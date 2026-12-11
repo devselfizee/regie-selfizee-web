@@ -11,6 +11,7 @@ import { estCompteClient } from "@/lib/auth";
 import { Kpi } from "@/components/Kpi";
 import { Badge, Chargement, EnTete, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
+import { PacksRecharge, usePacks } from "@/components/PacksRecharge";
 import { ChoixLieu } from "@/components/ChoixLieu";
 import { centimes, ChampValidite, ChampZone, ChoixOrigine, EFFETS, lireValidite, MOTIFS, type Motif, ORIGINES, saisieEuros, texteDuree, type Effet, type Origine, type UniteValidite, type Validite, type Zone, ZONES } from "@/components/cartesLieuCommun";
 import { EvolutionCartes } from "@/components/EvolutionCartes";
@@ -156,7 +157,7 @@ function ChiffresCartes({ lieuId }: { lieuId: number }) {
 export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
   // Compte client : les cartes de ses lieux en lecture ; ni lots, ni stock, ni entrée de cartes
   const client = estCompteClient();
-  const [vue, setVue] = useState<"cartes" | "lots">("cartes");
+  const [vue, setVue] = useState<"cartes" | "lots" | "recharge">("cartes");
   const [associer, setAssocier] = useState(false);
   const [activer, setActiver] = useState(false);
   const [q, setQ] = useState("");
@@ -183,6 +184,9 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
   });
   const lieux = useQuery({ queryKey: ["lieux", "cartes"], queryFn: () => api<LieuListe[]>("/lieux?statut="), staleTime: 5 * 60_000 });
   const lots = useQuery({ queryKey: ["cartes-lieu", "lots"], queryFn: () => api<Lot[]>("/cartes-lieu/lots"), enabled: !client });
+  // Recharge en ligne (mode C) : onglet seulement si Stripe est configuré sur l'API
+  const packs = usePacks(!client && !lieuFixe);
+  const rechargeEnLigne = !!packs.data?.stripeActif;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.parPage)) : 1;
 
   const a = useDroits();
@@ -219,7 +223,7 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
 
       {!client && (
       <div className="mb-4 flex gap-1" role="group" aria-label="Vue">
-        {([["cartes", "Cartes"], ["lots", "Lots"]] as const).map(([k, libelle]) => (
+        {([["cartes", "Cartes"], ["lots", "Lots"], ...(rechargeEnLigne && !lieuFixe ? [["recharge", "Recharge en ligne"] as const] : [])] as const).map(([k, libelle]) => (
           <button key={k} type="button" onClick={() => setVue(k)} className={`rounded-md px-3 py-2 text-sm ${vue === k ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink-2"}`}>
             {libelle}
           </button>
@@ -229,7 +233,9 @@ export function Cartes({ lieuFixe }: { lieuFixe?: number } = {}) {
       </>
       )}
 
-      {vue === "lots" && !lieuFixe ? (
+      {vue === "recharge" && rechargeEnLigne && !lieuFixe ? (
+        <PacksRecharge />
+      ) : vue === "lots" && !lieuFixe ? (
         <LotsCartesLieu
           lieux={lieux.data ?? []}
           onVoirCartes={(id) => {
@@ -687,6 +693,8 @@ interface Detail extends Carte {
   groupe: { entreprise: string; lieux: string[] } | null;
   /** Messages laissés par l'invité depuis la page de la carte (vide pour un compte client) */
   messages: MessageInvite[];
+  /** Recharges en ligne (mode C), vide pour un compte client */
+  recharges: { id: number; le: string; prixCents: number; creditCents: number; statut: "EN_ATTENTE" | "PAYEE" | "EXPIREE"; payeeLe: string | null; paiement: string | null; email: string | null }[];
   aujourdhui: { cents: number; tirages: number; utilisations: number };
   utilisations: {
     id: string;
@@ -1064,6 +1072,23 @@ function DetailCarte({ id, onModifier, onCarte }: { id: number; onModifier: (c: 
         <div>
           <h3 className="mb-1 text-xs font-medium text-ink-2">Messages de l&apos;invité ({c.messages.length})</h3>
           <ul>{c.messages.map((m) => <LigneMessage key={m.id} m={m} />)}</ul>
+        </div>
+      )}
+
+      {c.recharges.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-xs font-medium text-ink-2">Recharges en ligne ({c.recharges.length})</h3>
+          <ul>
+            {c.recharges.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-baseline gap-x-3 border-t border-line py-1.5">
+                <span className="tabular text-ink-2">{dateHeure(r.le)}</span>
+                <span className="tabular">{euros(r.prixCents)} payés{r.creditCents > r.prixCents ? `, ${euros(r.creditCents)} crédités` : ""}</span>
+                <Badge ton={r.statut === "PAYEE" ? "ok" : r.statut === "EXPIREE" ? "neutre" : "warn"}>{{ PAYEE: "Payée", EN_ATTENTE: "En attente", EXPIREE: "Abandonnée" }[r.statut]}</Badge>
+                {r.paiement && <span className="font-mono text-xs text-ink-2">{r.paiement}</span>}
+                {r.email && <span className="text-xs text-ink-2">{r.email}</span>}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
