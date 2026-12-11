@@ -176,8 +176,29 @@ export interface Privatisation {
   createdAt: string;
 }
 
+/** Une journée du récap jour par jour (tableau de bord et fiche lieu, sur plus d'un jour) */
+export interface RecapJour {
+  jour: string;
+  /** Fiche lieu : faux pour un jour de fermeture où il s'est quand même passé quelque chose */
+  ouvert: boolean;
+  caTtcCents: number;
+  caHtCents: number;
+  /** Ventes d'impression + privatisations */
+  caTotalTtcCents: number;
+  caTotalHtCents: number;
+  nbPrivatisations: number;
+  nbVentes: number;
+  impressionsPayantes: number;
+  photosPrises: number;
+  sourcePhotosPrises: "parcours" | "paiement";
+  photosAchetees: number;
+  tauxConversion: number;
+}
+
 export interface StatsGlobales {
   periode: { du: string; au: string };
+  /** Du plus récent au plus ancien ; vide sur une seule journée */
+  recapJours?: RecapJour[];
   granularite: Granularite;
   kpis: Comparaisons;
   serie: PointSerie[];
@@ -231,6 +252,8 @@ export interface StatsGlobales {
 
 export interface StatsLieu {
   periode: { du: string; au: string };
+  /** Jours d'ouverture de la période, du plus récent au plus ancien ; vide sur une seule journée */
+  recapJours?: RecapJour[];
   /** Les 10 dernières ventes du lieu sur la période (retour de Sébastien du 16/11) */
   dernieresVentes: StatsGlobales["dernieresVentes"];
   granularite: Granularite;

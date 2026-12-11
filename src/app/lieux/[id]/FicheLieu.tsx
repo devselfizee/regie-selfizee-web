@@ -20,6 +20,7 @@ import { BasculeHt, htDepuisTtc, usePreferenceHt } from "@/components/BasculeHt"
 import { ListePaiements } from "@/components/ListePaiements";
 import { PrivatisationsLieu } from "@/components/PrivatisationsLieu";
 import { DernieresVentes } from "@/components/DernieresVentes";
+import { RecapJours } from "@/components/RecapJours";
 import { CarteLieux } from "@/components/CarteLieux";
 import { SuiviLieu } from "@/components/SuiviLieu";
 import { ConfigurationLieu } from "@/components/ConfigurationLieu";
@@ -418,6 +419,13 @@ function Statistiques({ s: brut, lieuId, l, ht, requete, voirVentes }: { s: Stat
           infosJour={sup.infosJour}
         />
       </Bloc>
+
+      {/* Récap des jours d'ouverture de la période (retour de Sébastien du 11/12) */}
+      {s.periode.du !== s.periode.au && s.recapJours && (
+        <Bloc titre="Jour par jour" sousTitre="Jours d'ouverture de la période, du plus récent au plus ancien.">
+          <RecapJours jours={s.recapJours} ht={ht} unLieu />
+        </Bloc>
+      )}
 
       {prevision}
 
