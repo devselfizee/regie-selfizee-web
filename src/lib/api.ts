@@ -1,4 +1,5 @@
 import { jeton } from "./auth";
+import { enTetesComme } from "./commeCompte";
 
 // Client de l'API Régie. Le jeton Keycloak est ajouté à chaque appel.
 // "/api" est ajouté s'il manque : NEXT_PUBLIC_API_URL peut être l'URL du domaine seule.
@@ -20,6 +21,8 @@ export async function api<T>(chemin: string, options: RequestInit & { json?: unk
     headers: {
       ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(t ? { Authorization: `Bearer ${t}` } : {}),
+      // Salarié connecté à la place d'un compte client : l'API répond comme à ce client
+      ...enTetesComme(),
       ...init.headers,
     },
     body: json !== undefined ? JSON.stringify(json) : init.body,
@@ -33,7 +36,7 @@ export async function api<T>(chemin: string, options: RequestInit & { json?: unk
 /** Télécharge un fichier de l'API (export CSV) avec le jeton : un simple lien ne l'enverrait pas. */
 export async function telecharger(chemin: string) {
   const t = await jeton();
-  const res = await fetch(`${API_URL}${chemin}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} });
+  const res = await fetch(`${API_URL}${chemin}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...enTetesComme() } });
   if (!res.ok) throw new ErreurApi(res.status, await res.json().catch(() => ({})));
   const nom = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "export.csv";
   const url = URL.createObjectURL(await res.blob());
@@ -53,6 +56,7 @@ export async function envoyerFichier<T>(chemin: string, fichier: File, options: 
     xhr.open("POST", `${API_URL}${chemin}`);
     xhr.setRequestHeader("Content-Type", options.type);
     if (t) xhr.setRequestHeader("Authorization", `Bearer ${t}`);
+    for (const [cle, valeur] of Object.entries(enTetesComme())) xhr.setRequestHeader(cle, valeur);
     for (const [cle, valeur] of Object.entries(options.entetes ?? {})) xhr.setRequestHeader(cle, valeur);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) options.onProgression?.(e.loaded / e.total);
@@ -172,8 +176,29 @@ export interface Privatisation {
   createdAt: string;
 }
 
+/** Une journée du récap jour par jour (tableau de bord et fiche lieu, sur plus d'un jour) */
+export interface RecapJour {
+  jour: string;
+  /** Fiche lieu : faux pour un jour de fermeture où il s'est quand même passé quelque chose */
+  ouvert: boolean;
+  caTtcCents: number;
+  caHtCents: number;
+  /** Ventes d'impression + privatisations */
+  caTotalTtcCents: number;
+  caTotalHtCents: number;
+  nbPrivatisations: number;
+  nbVentes: number;
+  impressionsPayantes: number;
+  photosPrises: number;
+  sourcePhotosPrises: "parcours" | "paiement";
+  photosAchetees: number;
+  tauxConversion: number;
+}
+
 export interface StatsGlobales {
   periode: { du: string; au: string };
+  /** Du plus récent au plus ancien ; vide sur une seule journée */
+  recapJours?: RecapJour[];
   granularite: Granularite;
   kpis: Comparaisons;
   serie: PointSerie[];
@@ -227,6 +252,8 @@ export interface StatsGlobales {
 
 export interface StatsLieu {
   periode: { du: string; au: string };
+  /** Jours d'ouverture de la période, du plus récent au plus ancien ; vide sur une seule journée */
+  recapJours?: RecapJour[];
   /** Les 10 dernières ventes du lieu sur la période (retour de Sébastien du 16/11) */
   dernieresVentes: StatsGlobales["dernieresVentes"];
   granularite: Granularite;
@@ -1345,7 +1372,7 @@ export interface MediaDetail extends MediaResume {
  */
 export async function fichierProtege(chemin: string): Promise<string> {
   const t = await jeton();
-  const res = await fetch(`${API_URL}${chemin}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} });
+  const res = await fetch(`${API_URL}${chemin}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...enTetesComme() } });
   if (!res.ok) throw new ErreurApi(res.status, await res.json().catch(() => ({})));
   return URL.createObjectURL(await res.blob());
 }

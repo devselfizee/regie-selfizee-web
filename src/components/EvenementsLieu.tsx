@@ -759,11 +759,13 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                 </td>
               </tr>
             )}
-            <tr>
-              <th colSpan={COLONNES} scope="colgroup" className="px-3 pt-4 pb-1.5 text-left text-xs font-medium text-ink-muted">
-                {q ? "Résultats de la recherche" : "Personnalisés"}
-              </th>
-            </tr>
+            {visibles.length > 0 && (
+              <tr>
+                <th colSpan={COLONNES} scope="colgroup" className="px-3 pt-4 pb-1.5 text-left text-xs font-medium text-ink-muted">
+                  {q ? "Résultats de la recherche" : "Personnalisés"}
+                </th>
+              </tr>
+            )}
             {visibles.map((e) => {
               const p = periode(e, maintenant);
               if (e.origine === "booth") {
@@ -853,9 +855,11 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
           </tbody>
         </table>
       </div>
-      {visibles.length === 0 && (
+      {/* Sans événement personnalisé, rien sous l'événement par défaut : ni intitulé ni phrase. Une phrase
+          seulement quand une recherche ou l'onglet « Passés » ne donnent rien. */}
+      {visibles.length === 0 && (q || filtre === "passes") && (
         <p className="py-6 text-center text-sm text-ink-muted">
-          {q ? "Aucun événement ne correspond à cette recherche." : filtre === "passes" ? "Aucun événement passé." : "Aucun événement personnalisé à venir (Halloween, Noël, une soirée…)."}
+          {q ? "Aucun événement ne correspond à cette recherche." : "Aucun événement passé."}
         </p>
       )}
       {supprimer.error && <div className="mt-3"><Erreur erreur={supprimer.error} /></div>}

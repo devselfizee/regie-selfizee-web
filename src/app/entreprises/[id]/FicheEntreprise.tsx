@@ -28,6 +28,8 @@ export function FicheEntreprise({ id }: { id: number }) {
 function Fiche({ id }: { id: number }) {
   const client = useQueryClient();
   const gere = usePerm("entreprises.manage");
+  // Se connecter à la place d'un compte client : droit à part, à donner à peu de monde
+  const seConnecte = usePerm("entreprises.se_connecter_comme");
   const cle = ["entreprise", id];
   const { data: e, error } = useQuery({ queryKey: cle, queryFn: () => api<Detail>(`/entreprises/${id}`) });
   const [renommer, setRenommer] = useState(false);
@@ -88,7 +90,7 @@ function Fiche({ id }: { id: number }) {
           )}
         </Section>
         <Section titre="Comptes clients">
-          <ComptesEntreprise base={`/entreprises/${id}`} cle={cle} donnees={e} peutGerer={gere && e.configure && e.actif} />
+          <ComptesEntreprise base={`/entreprises/${id}`} cle={cle} donnees={e} peutGerer={gere && e.configure && e.actif} peutSeConnecter={seConnecte && e.actif} />
         </Section>
       </div>
       <Modale titre="Renommer l'entreprise" ouverte={renommer} onFermer={() => setRenommer(false)}>

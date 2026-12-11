@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { dateHeure } from "@/lib/format";
 import { Badge, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
+import { ouvrirALaPlace } from "@/lib/commeCompte";
 
 // Comptes clients d'une entreprise (realm Keycloak « regie », option 2 du 20/11/2026) : page Entreprises (Selfizee)
 // et « Mon entreprise » (client admin). Mêmes écrans, l'API impose le périmètre.
@@ -32,9 +33,10 @@ export interface DonneesComptes {
 
 /**
  * `base` : préfixe des routes de l'API (« /entreprises/12 » ou « /mon-entreprise ») ; `cle` : la requête à rafraîchir ;
- * `moiId` : le compte connecté (client admin), qui ne peut ni se désactiver ni changer ses accès.
+ * `moiId` : le compte connecté (client admin), qui ne peut ni se désactiver ni changer ses accès ;
+ * `peutSeConnecter` : salarié qui a le droit de se connecter à la place d'un compte (page Entreprises seulement).
  */
-export function ComptesEntreprise({ base, cle, donnees, moiId, peutGerer }: { base: string; cle: unknown[]; donnees: DonneesComptes; moiId?: number; peutGerer: boolean }) {
+export function ComptesEntreprise({ base, cle, donnees, moiId, peutGerer, peutSeConnecter = false }: { base: string; cle: unknown[]; donnees: DonneesComptes; moiId?: number; peutGerer: boolean; peutSeConnecter?: boolean }) {
   const client = useQueryClient();
   const [edition, setEdition] = useState<CompteClient | "nouveau" | null>(null);
   const rafraichir = () => client.invalidateQueries({ queryKey: cle });
@@ -46,6 +48,12 @@ export function ComptesEntreprise({ base, cle, donnees, moiId, peutGerer }: { ba
     mutationFn: (c: CompteClient) => api(`${base}/comptes/${c.id}/invitation`, { method: "POST" }),
     onSuccess: rafraichir,
   });
+  // Se connecter à la place du compte : l'API vérifie le droit et note l'ouverture, puis la page se recharge vue comme lui
+  const connexion = useMutation({
+    mutationFn: (c: CompteClient) => api<{ id: number; email: string; nom: string; prenom: string }>(`${base}/comptes/${c.id}/connexion`, { method: "POST" }),
+    onSuccess: (c) => ouvrirALaPlace({ id: c.id, nom: [c.prenom, c.nom].filter(Boolean).join(" ") || c.email }),
+  });
+  const avecActions = peutGerer || peutSeConnecter;
   const profil = (id: number) => donnees.profils.find((p) => p.id === id)?.libelle ?? `Profil n° ${id}`;
   const accesDe = (c: CompteClient) => {
     const ids = c.profilIds.length ? c.profilIds : c.profilId ? [c.profilId] : [];
@@ -66,7 +74,7 @@ export function ComptesEntreprise({ base, cle, donnees, moiId, peutGerer }: { ba
       {peutGerer && !donnees.profils.length && (
         <p className="mb-3 rounded-md bg-warn-bg p-3 text-sm text-warn-ink">Aucun profil client n&apos;est encore configuré : impossible d&apos;inviter un compte pour le moment.</p>
       )}
-      {(basculer.error || inviter.error) && <p role="alert" className="mb-3 text-sm text-bad">{(basculer.error ?? inviter.error)?.message}</p>}
+      {(basculer.error || inviter.error || connexion.error) && <p role="alert" className="mb-3 text-sm text-bad">{(basculer.error ?? inviter.error ?? connexion.error)?.message}</p>}
       {inviter.isSuccess && <p className="mb-3 text-sm text-ok-ink">Invitation renvoyée.</p>}
       {!donnees.comptes.length ? (
         <Vide>Aucun compte pour le moment. Chaque compte reçoit un e-mail pour choisir son mot de passe.</Vide>
@@ -79,7 +87,7 @@ export function ComptesEntreprise({ base, cle, donnees, moiId, peutGerer }: { ba
                 <th className="px-3 py-2 font-medium">Accès</th>
                 <th className="px-3 py-2 font-medium">Lieux visibles</th>
                 <th className="px-3 py-2 font-medium">Statut</th>
-                {peutGerer && <th className="px-3 py-2" />}
+                {avecActions && <th className="px-3 py-2" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -95,16 +103,27 @@ export function ComptesEntreprise({ base, cle, donnees, moiId, peutGerer }: { ba
                     {c.isActive ? <Badge ton="ok">Actif</Badge> : <Badge ton="neutre">Désactivé</Badge>}
                     {c.invitationEnvoyeeLe && <div className="mt-0.5 text-xs text-ink-muted">Invité le {dateHeure(c.invitationEnvoyeeLe)}</div>}
                   </td>
-                  {peutGerer && (
-                    <td className="px-3 py-2 text-right whitespace-nowrap">
-                      <button type="button" className="text-xs text-accent hover:underline" onClick={() => setEdition(c)}>Modifier</button>
-                      {c.isActive && (
-                        <button type="button" className="ml-3 text-xs text-accent hover:underline" disabled={inviter.isPending} onClick={() => inviter.mutate(c)}>
+                  {avecActions && (
+                    <td className="space-x-3 px-3 py-2 text-right whitespace-nowrap">
+                      {peutSeConnecter && c.isActive && (
+                        <button
+                          type="button"
+                          className="text-xs font-semibold text-accent hover:underline"
+                          disabled={connexion.isPending || connexion.isSuccess}
+                          title="Voir la Régie comme cette personne, avec ses droits et ses lieux. Un bouton « Revenir à mon compte » reste affiché en haut."
+                          onClick={() => connexion.mutate(c)}
+                        >
+                          {connexion.variables?.id === c.id && (connexion.isPending || connexion.isSuccess) ? "Connexion…" : "Se connecter à sa place"}
+                        </button>
+                      )}
+                      {peutGerer && <button type="button" className="text-xs text-accent hover:underline" onClick={() => setEdition(c)}>Modifier</button>}
+                      {peutGerer && c.isActive && (
+                        <button type="button" className="text-xs text-accent hover:underline" disabled={inviter.isPending} onClick={() => inviter.mutate(c)}>
                           Renvoyer l&apos;invitation
                         </button>
                       )}
-                      {c.id !== moiId && (
-                        <button type="button" className="ml-3 text-xs text-accent hover:underline" disabled={basculer.isPending} onClick={() => basculer.mutate(c)}>
+                      {peutGerer && c.id !== moiId && (
+                        <button type="button" className="text-xs text-accent hover:underline" disabled={basculer.isPending} onClick={() => basculer.mutate(c)}>
                           {c.isActive ? "Désactiver" : "Réactiver"}
                         </button>
                       )}
