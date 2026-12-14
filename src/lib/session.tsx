@@ -14,7 +14,7 @@ export interface Moi {
   prenom: string;
   /** Lieux rattachés (client) : son périmètre quand il n'a pas le droit de voir tous les lieux */
   lieuIds: number[];
-  lieux: { id: number; enseigne: string }[];
+  lieux: { id: number; enseigne: string; parc?: "SELFIZEE" | "CLIENT" | "TEST" }[];
   /** Admin de la plateforme : seul à pouvoir supprimer un lieu ou une borne */
   superAdmin?: boolean;
   /** KONITYS : salarié ; REGIE : client de la Régie (realm « regie ») */

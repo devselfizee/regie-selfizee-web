@@ -5,6 +5,24 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type LieuListe } from "@/lib/api";
 import { ChoixLieu } from "./ChoixLieu";
 import { dernierWeekEnd } from "./Filtres";
+import { useMoi } from "@/lib/session";
+import { estCompteClient } from "@/lib/auth";
+
+const PARCS = [
+  { valeur: "SELFIZEE", libelle: "Parc Selfizee" },
+  { valeur: "CLIENT", libelle: "Parc client" },
+  { valeur: "TEST", libelle: "Parc test" },
+] as const;
+
+/**
+ * Compte client (ou salarié connecté à sa place) : les parcs de ses lieux, sans doublon ; null pour un salarié.
+ * Un seul parc : pas de filtre de parc ; plusieurs : seulement les siens, son parc client par défaut (retour de Sébastien du 14/12).
+ */
+function useParcsClient(): string[] | null {
+  const moi = useMoi();
+  if (!estCompteClient() || !moi.lieux.length) return null;
+  return PARCS.map((p) => p.valeur).filter((v) => moi.lieux.some((l) => (l.parc ?? "SELFIZEE") === v));
+}
 
 // Filtres du tableau de bord (parc, lieu, période), repris par les pages d'analyse (retour de Sébastien du 12/11)
 
@@ -60,10 +78,11 @@ export interface EtatFiltresPage {
 
 /** Période, parc et lieu choisis ; un lieu choisi l'emporte sur le parc */
 export function useFiltresPage(cleInitiale = "jour") {
+  const parcsClient = useParcsClient();
   const [etat, setEtat] = useState<EtatFiltresPage>(() => ({
     cle: cleInitiale,
     perso: { du: ymd(plusJours(aujourdhui(), -29)), au: ymd(aujourdhui()) },
-    parc: "SELFIZEE",
+    parc: parcsClient ? (parcsClient.includes("CLIENT") ? "CLIENT" : (parcsClient[0] ?? "")) : "SELFIZEE",
     lieuId: "",
   }));
   const choisie = PERIODES.find((p) => p.cle === etat.cle);
@@ -75,6 +94,7 @@ export function useFiltresPage(cleInitiale = "jour") {
     au,
     lieuId: etat.lieuId || undefined,
     parc: etat.lieuId ? undefined : etat.parc || undefined,
+    parcsClient,
   };
 }
 
@@ -94,12 +114,15 @@ export function FiltresPage({ f, prefixe, onPeriode, sansLieu = false }: { f: Fi
     <>
       {!sansLieu && (
         <>
-      <select id={`${prefixe}-parc`} aria-label="Parc" className="champ !w-auto" value={etat.parc} onChange={(e) => set({ parc: e.target.value })} disabled={!!etat.lieuId}>
-        <option value="SELFIZEE">Parc Selfizee</option>
-        <option value="CLIENT">Parc client</option>
-        <option value="TEST">Parc test</option>
-        <option value="">Tous les parcs</option>
-      </select>
+      {/* Client dont les lieux sont tous dans un même parc : pas de choix de parc, il ne voit que ses lieux */}
+      {(!f.parcsClient || f.parcsClient.length > 1) && (
+        <select id={`${prefixe}-parc`} aria-label="Parc" className="champ !w-auto" value={etat.parc} onChange={(e) => set({ parc: e.target.value })} disabled={!!etat.lieuId}>
+          {PARCS.filter((p) => !f.parcsClient || f.parcsClient.includes(p.valeur)).map((p) => (
+            <option key={p.valeur} value={p.valeur}>{p.libelle}</option>
+          ))}
+          <option value="">Tous les parcs</option>
+        </select>
+      )}
       <div className="w-72 max-w-full">
         <ChoixLieu
           id={`${prefixe}-lieu`}

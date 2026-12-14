@@ -12,7 +12,7 @@ import { Navigation } from "./Navigation";
 import { EnTeteClient } from "./EnTeteClient";
 import { estPageAnalyses, OngletsAnalyses, useVoitMenu } from "./Analyses";
 import { MenuClient } from "./MenuClient";
-import { SECTIONS_MENU as SECTIONS } from "./sectionsMenu";
+import { apresPilotage, SECTIONS_MENU as SECTIONS } from "./sectionsMenu";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- composants React 18 chargés à l'exécution */
 
@@ -108,7 +108,7 @@ export function Coquille({ children }: { children: ReactNode }) {
   const permis = new Set(SECTIONS.flatMap((s) => s.liens.map((l) => l.perm)).filter((p) => voit(p)));
   const cleDroits = [...permis].join("|");
   const voitAlertes = a("pages.alertes.view");
-  // Sans la liste des lieux mais rattaché à des lieux (client) : une section « Mon lieu » / « Mes lieux » en tête
+  // Sans la liste des lieux mais rattaché à des lieux (client) : une section « Mon lieu » / « Mes lieux » sous « Pilotage »
   const mesLieux = !a("pages.lieux.view") ? moi.lieux : [];
   const cleMesLieux = mesLieux.map((l) => `${l.id}:${l.enseigne}`).join("|");
 
@@ -125,7 +125,8 @@ export function Coquille({ children }: { children: ReactNode }) {
     const sectionLieux = mesLieux.length
       ? [{ label: mesLieux.length === 1 ? "Mon lieu" : "Mes lieux", items: mesLieux.map((l) => ({ icon: plateforme.icone("MapPin"), label: mesLieux.length === 1 ? "Mon lieu" : l.enseigne, path: `/lieux/${l.id}` })) }]
       : [];
-    return sectionLieux.concat(SECTIONS.map((s) => ({
+    // « Mes lieux » sous « Pilotage » : le tableau de bord reste en haut du menu (retour de Sébastien du 14/12)
+    return apresPilotage(SECTIONS.map((s) => ({
       label: s.libelle,
       items: s.liens
         .filter((l) => permis.has(l.perm))
@@ -135,7 +136,7 @@ export function Coquille({ children }: { children: ReactNode }) {
           path: l.href,
           ...(l.href === "/alertes" && nbAlertes ? { badge: nbAlertes } : {}),
         })),
-    })).filter((s) => s.items.length));
+    })).filter((s) => s.items.length), sectionLieux);
     // permis et mesLieux : recalculés à chaque rendu, comparés par leur clé texte
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plateforme, cleDroits, cleMesLieux, nbAlertes]);

@@ -61,3 +61,9 @@ export const SECTIONS_MENU: { libelle: string; liens: { href: string; libelle: s
   },
 ];
 
+
+/** Insère des sections juste après « Pilotage » (en tête sans elle) : le tableau de bord reste le premier lien du menu */
+export function apresPilotage<T extends { libelle?: string; label?: string }>(sections: T[], ajout: T[]): T[] {
+  const i = sections.findIndex((s) => (s.libelle ?? s.label) === "Pilotage");
+  return [...sections.slice(0, i + 1), ...ajout, ...sections.slice(i + 1)];
+}
