@@ -153,6 +153,8 @@ export function FormEvenementBooth({ lieuId, onAnnuler, booth, bornes }: { lieuI
   // Le zip est celui du code : celui affiché ne vaut plus si le code a été changé dans le formulaire
   const codeChange = creneau !== undefined && saisie.code !== creneau.code;
   const zip = creneau && !codeChange ? creneau.zip : null;
+  // Code programmé sur un lieu que l'utilisateur ne gère pas : le zip lui est fermé (connu une fois le créneau enregistré)
+  const zipVerrouille = Boolean(creneau && !codeChange && creneau.zipVerrouille);
   const refus = surMesure ? refusFichier(fichier) : null;
   const zipManquant = surMesure && !fichier && !zip;
 
@@ -168,7 +170,8 @@ export function FormEvenementBooth({ lieuId, onAnnuler, booth, bornes }: { lieuI
           entetes: { "X-Nom-Fichier": encodeURIComponent(fichier.name) },
           onProgression: setProgression,
         });
-      } else if (c.zip && c.zip.actif !== surMesure) {
+      } else if (c.zip && c.zip.actif !== surMesure && !c.zipVerrouille) {
+        // Zip fermé (code programmé sur un lieu hors de son périmètre) : la case n'est pas à lui, on n'y touche pas
         c = await api<EvenementBooth>(`/lieux/${lieuId}/evenements-booth/${c.id}/sur-mesure`, { method: "PUT", json: { actif: surMesure } });
       }
       return c;
@@ -239,6 +242,7 @@ export function FormEvenementBooth({ lieuId, onAnnuler, booth, bornes }: { lieuI
         code={saisie.code}
         zip={zip}
         autresLieux={creneau && !codeChange ? creneau.autresLieux : 0}
+        verrouille={zipVerrouille}
         bornes={bornes}
         codeChange={codeChange}
         surMesure={surMesure}
@@ -459,7 +463,13 @@ const CODE = "ml-2 rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[0.7rem]
  * Tarifs pratiqués, en court : les prix des paliers (« 3,50 · 3,00 · 2,50 € », celui mis en avant en couleur) ; le
  * détail (paliers, +1 pour un pote, origine) au survol.
  */
-export function TarifsCourts({ grille: g, herite }: { grille: GrilleTarifs; herite: boolean }) {
+export function TarifsCourts({ grille: g, herite, gratuit }: { grille: GrilleTarifs; herite: boolean; gratuit?: boolean }) {
+  if (gratuit)
+    return (
+      <span className="text-sm font-semibold whitespace-nowrap" title="Événement gratuit : la borne ne fait rien payer">
+        Gratuit
+      </span>
+    );
   const detail = [
     ...g.paliers.map((p) => `${p.de === 1 ? "1 tirage" : `dès ${p.de}`} : ${euros(p.prixCents)}${g.palierMisEnAvant === p.de ? " (mis en avant)" : ""}`),
     ...(g.plusUnCents ? [`+1 pour un pote : ${euros(g.plusUnCents)}`] : []),
@@ -678,12 +688,12 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                   )}
                 </td>
                 <td className="w-10 rounded-r-lg px-2 py-2.5 text-right">
-                  {(peutModifier || boothDefaut.zip?.etat === "complete") && (
+                  {(peutModifier || (boothDefaut.zip?.etat === "complete" && !boothDefaut.zipVerrouille)) && (
                     <MenuActions
                       libelle="Actions sur l'événement booth par défaut"
                       actions={[
                         ...(peutModifier ? [{ libelle: "Modifier", aide: "Code, nom, événement sur mesure", onClick: () => setBoothModifie(boothDefaut) }] : []),
-                        ...(boothDefaut.zip?.etat === "complete"
+                        ...(boothDefaut.zip?.etat === "complete" && !boothDefaut.zipVerrouille
                           ? [{ libelle: "Télécharger le zip", aide: `Version ${boothDefaut.zip.version} déposée dans la Régie`, onClick: () => recupererZip.mutate(boothDefaut.id) }]
                           : []),
                         ...(peutModifier
@@ -726,7 +736,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                     </>
                   )}
                 </td>
-                <td className="px-3 py-2.5"><TarifsCourts grille={defaut.reglages.tarifs} herite={defaut.reglages.tarifs.herite} /></td>
+                <td className="px-3 py-2.5"><TarifsCourts grille={defaut.reglages.tarifs} herite={defaut.reglages.tarifs.herite} gratuit={defaut.reglages.tarifs.gratuit} /></td>
                 <td className="px-3 py-2.5">
                   <PublicationDefaut d={defaut} />
                   {defaut.enregistre && <SurLesBornes code={defaut.code} version={defaut.version} installations={installations.data} />}
@@ -749,11 +759,13 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                 </td>
               </tr>
             )}
-            <tr>
-              <th colSpan={COLONNES} scope="colgroup" className="px-3 pt-4 pb-1.5 text-left text-xs font-medium text-ink-muted">
-                {q ? "Résultats de la recherche" : "Personnalisés"}
-              </th>
-            </tr>
+            {visibles.length > 0 && (
+              <tr>
+                <th colSpan={COLONNES} scope="colgroup" className="px-3 pt-4 pb-1.5 text-left text-xs font-medium text-ink-muted">
+                  {q ? "Résultats de la recherche" : "Personnalisés"}
+                </th>
+              </tr>
+            )}
             {visibles.map((e) => {
               const p = periode(e, maintenant);
               if (e.origine === "booth") {
@@ -780,12 +792,12 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                         ))}
                     </td>
                     <td className="w-10 rounded-r-lg px-2 py-2.5 text-right">
-                      {(peutModifier || b.zip?.etat === "complete") && (
+                      {(peutModifier || (b.zip?.etat === "complete" && !b.zipVerrouille)) && (
                         <MenuActions
                           libelle={`Actions sur ${e.nom}`}
                           actions={[
                             ...(peutModifier ? [{ libelle: "Modifier", aide: "Code, nom, dates, événement sur mesure", onClick: () => setBoothModifie(b) }] : []),
-                            ...(b.zip?.etat === "complete"
+                            ...(b.zip?.etat === "complete" && !b.zipVerrouille
                               ? [{ libelle: "Télécharger le zip", aide: `Version ${b.zip.version} déposée dans la Régie`, onClick: () => recupererZip.mutate(b.id) }]
                               : []),
                             ...(peutModifier
@@ -812,7 +824,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                     {p === "en-cours" && <span className="ml-1.5 font-semibold">· en cours</span>}
                     {p === "passe" && <span className="ml-1.5 text-ink-muted">· passé</span>}
                   </td>
-                  <td className="px-3 py-2.5"><TarifsCourts grille={e.tarifs} herite={e.tarifsHerites} /></td>
+                  <td className="px-3 py-2.5"><TarifsCourts grille={e.tarifs} herite={e.tarifsHerites} gratuit={e.gratuit} /></td>
                   <td className="px-3 py-2.5">
                     <Publication e={e} maintenant={maintenant} />
                     {p !== "passe" && <SurLesBornes code={e.code} version={e.version} installations={installations.data} />}
@@ -843,9 +855,11 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
           </tbody>
         </table>
       </div>
-      {visibles.length === 0 && (
+      {/* Sans événement personnalisé, rien sous l'événement par défaut : ni intitulé ni phrase. Une phrase
+          seulement quand une recherche ou l'onglet « Passés » ne donnent rien. */}
+      {visibles.length === 0 && (q || filtre === "passes") && (
         <p className="py-6 text-center text-sm text-ink-muted">
-          {q ? "Aucun événement ne correspond à cette recherche." : filtre === "passes" ? "Aucun événement passé." : "Aucun événement personnalisé à venir (Halloween, Noël, une soirée…)."}
+          {q ? "Aucun événement ne correspond à cette recherche." : "Aucun événement passé."}
         </p>
       )}
       {supprimer.error && <div className="mt-3"><Erreur erreur={supprimer.error} /></div>}

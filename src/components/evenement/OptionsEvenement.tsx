@@ -7,23 +7,25 @@ import { EditeurGrille, erreursGrille } from "../GrilleTarifs";
 import { Segments } from "../EvenementsLieu";
 import { Interrupteur, Ligne } from "./Blocs";
 
-// Blocs 4 à 6 de la page d'un événement (maquettes du 10/11/2026) : tarifs (ceux du lieu ou propres à
-// l'événement), options à la borne, page souvenir (carte à gratter, réimpression). « +1 pour un pote »
-// n'est pas une option : c'est un tarif.
+// Blocs 4 à 6 de la page d'un événement (maquettes du 10/11/2026) : tarifs (ceux du lieu, propres à
+// l'événement, ou gratuit), options à la borne, page souvenir (carte à gratter, réimpression).
+// « +1 pour un pote » n'est pas une option : c'est un tarif.
 
 type Tarifs = ReglagesEvenement["tarifs"];
 type Maj = (p: Partial<Tarifs>) => void;
 
-/** Segments « Ceux du lieu / Propres à l'événement » (en-tête du bloc Tarifs). */
+/** Segments « Ceux du lieu / Propres à l'événement / Gratuit » (en-tête du bloc Tarifs). */
 export function ChoixTarifs({ t, maj, tarifsLieu }: { t: Tarifs; maj: Maj; tarifsLieu: FicheEvenementLieu["tarifsLieu"] }) {
   return (
-    <Segments<"lieu" | "propres">
+    <Segments<"lieu" | "propres" | "gratuit">
       libelle="Tarifs de l'événement"
-      valeur={t.herite ? "lieu" : "propres"}
-      onChange={(v) => maj(v === "lieu" ? { herite: true, ...tarifsLieu.grille } : { herite: false })}
+      valeur={t.gratuit ? "gratuit" : t.herite ? "lieu" : "propres"}
+      // Gratuit : la grille (du lieu ou propre) reste enregistrée, on la retrouve en repassant en payant
+      onChange={(v) => maj(v === "gratuit" ? { gratuit: true } : v === "lieu" ? { gratuit: false, herite: true, ...tarifsLieu.grille } : { gratuit: false, herite: false })}
       choix={[
         { cle: "lieu", libelle: "Ceux du lieu" },
         { cle: "propres", libelle: "Propres à l'événement" },
+        { cle: "gratuit", libelle: "Gratuit", aide: "La borne ne fait rien payer : les tirages sont offerts" },
       ]}
     />
   );
@@ -55,6 +57,16 @@ export function TarifsEvenement({ t, maj, tarifsLieu, enseigne }: { t: Tarifs; m
     setEdition(`p${dernier.de + 1}`);
   };
   const erreurs = t.herite ? [] : erreursGrille(g);
+  if (t.gratuit)
+    return (
+      <div className="rounded-lg border border-line bg-surface-2 px-4 py-3">
+        <p className="text-lg font-semibold">Gratuit</p>
+        <p className="mt-0.5 text-sm text-ink-2">
+          La borne ne fait rien payer pendant cet événement : les tirages sont offerts. Les tarifs {t.herite ? "du lieu" : "propres à l'événement"} restent
+          enregistrés et reviennent en choisissant « {t.herite ? "Ceux du lieu" : "Propres à l'événement"} ».
+        </p>
+      </div>
+    );
   return (
     <div>
       <ul className="flex flex-wrap gap-3">

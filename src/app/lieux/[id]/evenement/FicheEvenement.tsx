@@ -211,7 +211,7 @@ function Editeur({ lieuId, eid, enseigne, fiche, programmes }: { lieuId: number;
     programmation: { detail: fiche.habituel ? "par défaut · sans date de fin" : duAu(r.lieu), ok: fiche.habituel || instants(r.lieu).fin > instants(r.lieu).debut },
     cadres: { detail: formats.length ? `${formats.length} cadre${formats.length > 1 ? "s" : ""}` : "aucun cadre", ok: formats.length > 0 },
     ambiance: { detail: resumeAmbiance, ok: cabine || !(r.lieu.illustrations === "serie" && !r.lieu.illustrationsSerieId) },
-    tarifs: { detail: t.herite ? "ceux du lieu" : "propres à l'événement", ok: true },
+    tarifs: { detail: t.gratuit ? "gratuit" : t.herite ? "ceux du lieu" : "propres à l'événement", ok: true },
     borne: { detail: t.codesPromo ? "codes promo acceptés" : "codes promo refusés", ok: true },
     souvenir: { detail: t.jeu.actif ? "carte à gratter active" : "carte à gratter coupée", ok: true },
   };

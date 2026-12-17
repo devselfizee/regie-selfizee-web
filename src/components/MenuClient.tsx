@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { useMoi } from "@/lib/session";
 import { useDroits } from "@/lib/perms";
 import { estPageAnalyses, useVoitMenu } from "./Analyses";
-import { SECTIONS_MENU } from "./sectionsMenu";
+import { apresPilotage, SECTIONS_MENU } from "./sectionsMenu";
 import { IconeMenu } from "./IconesMenu";
 
 const BULLE =
@@ -49,21 +49,21 @@ export function MenuClient() {
   });
   const nbAlertes = compteur?.nouvelles ?? 0;
 
-  // Sans la liste des lieux mais rattaché à des lieux : « Mon lieu » / « Mes lieux » en tête (comme pour les salariés)
+  // Sans la liste des lieux mais rattaché à des lieux : « Mon lieu » / « Mes lieux » sous « Pilotage », pour garder le
+  // tableau de bord en haut du menu (retour de Sébastien du 14/12), comme pour les salariés
   const mesLieux = !a("pages.lieux.view") ? moi.lieux : [];
-  const sections = [
-    ...(mesLieux.length
+  const sections = apresPilotage(
+    SECTIONS_MENU.map((s) => ({ libelle: s.libelle, liens: s.liens.filter((l) => voit(l.perm)) })).filter((s) => s.liens.length),
+    mesLieux.length
       ? [{ libelle: mesLieux.length === 1 ? "Mon lieu" : "Mes lieux", liens: mesLieux.map((l) => ({ href: `/lieux/${l.id}`, libelle: mesLieux.length === 1 ? "Mon lieu" : l.enseigne, icone: "MapPin" })) }]
-      : []),
-    ...SECTIONS_MENU.map((s) => ({ libelle: s.libelle, liens: s.liens.filter((l) => voit(l.perm)) })).filter((s) => s.liens.length),
-  ];
+      : []
+  );
 
   // Entrée surlignée : celle qui contient la page (le plus long chemin qui correspond)
   const cles = sections.flatMap((s) => s.liens.map((l) => l.href)).join("|");
-  const actif = useMemo(() => {
-    if (estPageAnalyses(chemin)) return "/analyses";
-    return cles.split("|").filter((c) => (c === "/" ? chemin === "/" : chemin === c || chemin.startsWith(`${c}/`))).sort((x, y) => y.length - x.length)[0] ?? chemin;
-  }, [cles, chemin]);
+  const actif = estPageAnalyses(chemin)
+    ? "/analyses"
+    : (cles.split("|").filter((c) => (c === "/" ? chemin === "/" : chemin === c || chemin.startsWith(`${c}/`))).sort((x, y) => y.length - x.length)[0] ?? chemin);
 
   const classeLigne = (estActif: boolean) =>
     `group/tip relative flex w-full items-center gap-2.5 rounded-lg text-[13px] font-medium transition-all duration-150 ${replie ? "justify-center px-0 py-[7px]" : "px-2.5 py-[7px]"} ${

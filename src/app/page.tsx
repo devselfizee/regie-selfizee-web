@@ -15,6 +15,7 @@ import { GraphiqueCA } from "@/components/GraphiqueCA";
 import { axeCategorie, axeValeur, Graphique, type Jetons } from "@/components/Graphique";
 import { PrevisionGlobaleSection } from "@/components/SectionPrevision";
 import { DernieresVentes } from "@/components/DernieresVentes";
+import { RecapJours } from "@/components/RecapJours";
 import { aujourdhui, FiltresPage, useFiltresPage, ymd } from "@/components/FiltresPage";
 import { Chargement, EnTete, Erreur, Section, Vide } from "@/components/Etat";
 import { useMoi } from "@/lib/session";
@@ -194,6 +195,13 @@ function Contenu({
           <GraphiqueCA du={data.periode.du} au={data.periode.au} granularite={data.granularite} serie={data.serie} serieN1={data.serieN1} ht={ht} />
         )}
       </Section>
+
+      {/* Récap jour par jour, sur plus d'un jour (retour de Sébastien du 11/12) */}
+      {!unJour && data.recapJours && (
+        <Section titre="Jour par jour">
+          <RecapJours jours={data.recapJours} ht={ht} unLieu={lieuId !== ""} />
+        </Section>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-2">
         {/* Classement des lieux */}

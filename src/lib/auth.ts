@@ -1,4 +1,5 @@
 import type Keycloak from "keycloak-js";
+import { compteALaPlace, oublierALaPlace } from "./commeCompte";
 
 // Même fonctionnement que l'API : sans NEXT_PUBLIC_KEYCLOAK_URL (dev local), pas d'authentification.
 export const KEYCLOAK_URL = process.env.NEXT_PUBLIC_KEYCLOAK_URL ?? "";
@@ -33,11 +34,16 @@ export function redirectionVersClients(): string | null {
   return `${window.location.protocol}//${DOMAINE_CLIENTS}/`;
 }
 
-/** Vrai pour un client de la Régie connecté : pas d'en-tête ni de droits de la plateforme Konitys */
-export const estCompteClient = () => compteDuDomaine() === "client";
+/**
+ * Vrai pour un client de la Régie connecté : pas d'en-tête ni de droits de la plateforme Konitys. Vrai aussi pour un
+ * salarié connecté à la place d'un client (commeCompte.ts) : il voit la Régie comme ce client.
+ */
+export const estCompteClient = () => compteDuDomaine() === "client" || compteALaPlace() !== null;
 
 /** Déconnexion, retour à la page de connexion de la même adresse */
 export async function deconnecter() {
+  // Se déconnecter quitte aussi le compte client à la place duquel on était
+  oublierALaPlace();
   const kc = instance;
   if (kc) await kc.logout({ redirectUri: `${window.location.origin}/` });
   else window.location.assign("/");

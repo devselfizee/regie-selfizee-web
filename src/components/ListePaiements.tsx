@@ -8,6 +8,7 @@ import { CHIFFRES_WALLET, chiffresPeutEtreWallet, dateHeure, euros, GRATUITES, n
 import { versCents } from "@/lib/commissions";
 import { Badge, Chargement, EnTete, Erreur, Vide } from "./Etat";
 import { Modale } from "./Modale";
+import { FlecheModale, LARGEUR_MODALE_LARGE, useGlissement } from "./NavigationModale";
 import { MenuExport } from "./BoutonExport";
 import { RecapCommande } from "./RecapCommande";
 import { ChoixLieu } from "./ChoixLieu";
@@ -15,6 +16,7 @@ import { CalendrierVentes } from "./CalendrierVentes";
 import { BasculeHt, usePreferenceHt } from "./BasculeHt";
 import { usePerm } from "@/lib/perms";
 import { estCompteClient } from "@/lib/auth";
+import { VignetteVente } from "./VignetteVente";
 
 const STATUTS: Record<string, { libelle: string; ton: "ok" | "warn" | "crit" | "neutre" }> = {
   ACCEPTEE: { libelle: "Acceptée", ton: "ok" },
@@ -313,11 +315,17 @@ export function ListePaiements({ lieuIdFixe, initial, ht: htFiche }: { lieuIdFix
   );
 }
 
-/** Flèches gauche / droite du clavier (et boutons) : commande précédente / suivante de la liste (retour de Sébastien) */
+/**
+ * Commande précédente / suivante de la liste : flèches ← → du clavier (retour de Sébastien), flèches à mi-hauteur de
+ * l'écran et glissement du doigt (retour du 11/12 : sur téléphone, il fallait faire défiler la fenêtre jusqu'aux
+ * boutons du bas). Pour une Modale `large`.
+ */
 export function NavigationRecap({ recap, onChange, children }: { recap: { id: string; ids: string[] }; onChange: (id: string) => void; children: ReactNode }) {
   const i = recap.ids.indexOf(recap.id);
   const precedente = i > 0 ? recap.ids[i - 1] : null;
   const suivante = i >= 0 && i < recap.ids.length - 1 ? recap.ids[i + 1] : null;
+  const allerA = (id: string | null) => (id ? () => onChange(id) : undefined);
+  const glisser = useGlissement(allerA(precedente), allerA(suivante));
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
       const cible = e.target as HTMLElement | null;
@@ -331,14 +339,17 @@ export function NavigationRecap({ recap, onChange, children }: { recap: { id: st
     return () => document.removeEventListener("keydown", touche);
   }, [precedente, suivante, onChange]);
   return (
-    <>
+    <div {...glisser}>
+      {precedente && <FlecheModale sens="precedent" onClick={() => onChange(precedente)} largeur={LARGEUR_MODALE_LARGE} libelle="Commande précédente (←)" />}
+      {suivante && <FlecheModale sens="suivant" onClick={() => onChange(suivante)} largeur={LARGEUR_MODALE_LARGE} libelle="Commande suivante (→)" />}
       {children}
-      <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-sm">
-        <button type="button" className="bouton-second !py-1" disabled={!precedente} onClick={() => precedente && onChange(precedente)}>← Précédente</button>
-        <span className="hidden text-xs text-ink-muted sm:inline">Flèches ← → du clavier</span>
-        <button type="button" className="bouton-second !py-1" disabled={!suivante} onClick={() => suivante && onChange(suivante)}>Suivante →</button>
-      </div>
-    </>
+      {(precedente || suivante) && (
+        <p className="mt-4 border-t border-line pt-3 text-center text-xs text-ink-muted">
+          <span className="hidden sm:inline">Commande voisine : flèches sur les côtés ou ← → du clavier</span>
+          <span className="sm:hidden">Glissez pour passer à la commande voisine</span>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -429,18 +440,7 @@ function TableauPaiements({ lignes, ht, onRecap, onRembourser }: { lignes: Vente
                 </td>
                 {voitPhotos && (
                 <td className="px-1 py-1.5">
-                  {v.photoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- vignette externe (PikCloud)
-                    <img src={v.photoUrl} alt="" loading="lazy" className="h-10 w-10 rounded object-cover" />
-                  ) : (
-                    <span
-                    className="flex h-10 w-10 items-center justify-center rounded bg-surface-2 text-xs text-ink-muted"
-                    title={v.raisonSansPhoto ?? undefined}
-                    aria-label={v.raisonSansPhoto ?? undefined}
-                  >
-                    {v.raisonSansPhoto ? "?" : ""}
-                  </span>
-                  )}
+                  <VignetteVente photoUrl={v.photoUrl} raison={v.raisonSansPhoto} />
                 </td>
                 )}
                 <td className="px-3 py-2">

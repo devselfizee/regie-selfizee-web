@@ -37,6 +37,8 @@ function Info({ libelle, children }: { libelle: string; children: ReactNode }) {
 /** Photo ou vidéo de la séance : la vignette tout de suite, le fichier en grand lu avec le jeton */
 function PhotoSeance({ v }: { v: RecapVente }) {
   const [grande, setGrande] = useState<string | null>(null);
+  // Image qui n'a pas pu se charger (vignette Booth en 404) : on affiche la raison à la place
+  const [echec, setEchec] = useState<string | null>(null);
   const uuid = v.media?.uuid;
   useEffect(() => {
     if (!uuid) return;
@@ -58,9 +60,9 @@ function PhotoSeance({ v }: { v: RecapVente }) {
   const alt = `Photo de la séance ${v.seance.code}`;
   if (v.media?.video && grande) return <video src={grande} controls playsInline className="max-h-80 w-auto rounded shadow-lg" aria-label={alt} />;
   const src = grande ?? v.photoUrl;
-  if (src) {
-    // eslint-disable-next-line @next/next/no-img-element -- vignette (data URL) ou fichier de l'API (blob)
-    return <img src={src} alt={alt} className="max-h-80 w-auto rounded shadow-lg" />;
+  if (src && echec !== src) {
+    // eslint-disable-next-line @next/next/no-img-element -- vignette (data URL), fichier de l'API (blob) ou vignette chez Booth
+    return <img src={src} alt={alt} onError={() => setEchec(src)} className="max-h-80 w-auto rounded shadow-lg" />;
   }
   return (
     <p className="max-w-xs text-center text-sm text-white/70">
@@ -145,6 +147,18 @@ export function RecapCommande({ id, onRembourser }: { id: string; onRembourser?:
                     <span className="text-ink-muted"> ({c.remise})</span>
                   </span>
                 ))}
+              </Info>
+            </div>
+          )}
+          {v.lienBooth && (
+            <div className="col-span-2">
+              <Info libelle="Photo chez Booth">
+                <a href={v.lienBooth} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+                  Voir chez Booth ↗
+                </a>
+                <span className="block text-xs text-ink-muted">
+                  Événement booth : la photo reste chez Booth. Sa première ouverture compte un scan dans les statistiques de Booth.
+                </span>
               </Info>
             </div>
           )}

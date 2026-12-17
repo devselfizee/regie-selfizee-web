@@ -1,4 +1,5 @@
 import { jeton } from "./auth";
+import { enTetesComme } from "./commeCompte";
 
 // Client de l'API Régie. Le jeton Keycloak est ajouté à chaque appel.
 // "/api" est ajouté s'il manque : NEXT_PUBLIC_API_URL peut être l'URL du domaine seule.
@@ -20,6 +21,8 @@ export async function api<T>(chemin: string, options: RequestInit & { json?: unk
     headers: {
       ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(t ? { Authorization: `Bearer ${t}` } : {}),
+      // Salarié connecté à la place d'un compte client : l'API répond comme à ce client
+      ...enTetesComme(),
       ...init.headers,
     },
     body: json !== undefined ? JSON.stringify(json) : init.body,
@@ -33,7 +36,7 @@ export async function api<T>(chemin: string, options: RequestInit & { json?: unk
 /** Télécharge un fichier de l'API (export CSV) avec le jeton : un simple lien ne l'enverrait pas. */
 export async function telecharger(chemin: string) {
   const t = await jeton();
-  const res = await fetch(`${API_URL}${chemin}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} });
+  const res = await fetch(`${API_URL}${chemin}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...enTetesComme() } });
   if (!res.ok) throw new ErreurApi(res.status, await res.json().catch(() => ({})));
   const nom = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "export.csv";
   const url = URL.createObjectURL(await res.blob());
@@ -53,6 +56,7 @@ export async function envoyerFichier<T>(chemin: string, fichier: File, options: 
     xhr.open("POST", `${API_URL}${chemin}`);
     xhr.setRequestHeader("Content-Type", options.type);
     if (t) xhr.setRequestHeader("Authorization", `Bearer ${t}`);
+    for (const [cle, valeur] of Object.entries(enTetesComme())) xhr.setRequestHeader(cle, valeur);
     for (const [cle, valeur] of Object.entries(options.entetes ?? {})) xhr.setRequestHeader(cle, valeur);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) options.onProgression?.(e.loaded / e.total);
@@ -172,8 +176,29 @@ export interface Privatisation {
   createdAt: string;
 }
 
+/** Une journée du récap jour par jour (tableau de bord et fiche lieu, sur plus d'un jour) */
+export interface RecapJour {
+  jour: string;
+  /** Fiche lieu : faux pour un jour de fermeture où il s'est quand même passé quelque chose */
+  ouvert: boolean;
+  caTtcCents: number;
+  caHtCents: number;
+  /** Ventes d'impression + privatisations */
+  caTotalTtcCents: number;
+  caTotalHtCents: number;
+  nbPrivatisations: number;
+  nbVentes: number;
+  impressionsPayantes: number;
+  photosPrises: number;
+  sourcePhotosPrises: "parcours" | "paiement";
+  photosAchetees: number;
+  tauxConversion: number;
+}
+
 export interface StatsGlobales {
   periode: { du: string; au: string };
+  /** Du plus récent au plus ancien ; vide sur une seule journée */
+  recapJours?: RecapJour[];
   granularite: Granularite;
   kpis: Comparaisons;
   serie: PointSerie[];
@@ -212,6 +237,8 @@ export interface StatsGlobales {
     photoUrl: string | null;
     /** Sans photo : pourquoi (borne qui n'envoie pas ses photos, photo pas encore reçue…) */
     raisonSansPhoto?: string | null;
+    /** Événement booth : photoUrl est la vignette chez Booth (404 possible, la raison s'affiche alors) */
+    photoBooth?: boolean;
   }[];
   /** Réservé admin : commissions des périodes calculées comprises dans la période */
   commissions: { montantCents: number; nbPeriodes: number; nbAValider: number } | null;
@@ -225,6 +252,8 @@ export interface StatsGlobales {
 
 export interface StatsLieu {
   periode: { du: string; au: string };
+  /** Jours d'ouverture de la période, du plus récent au plus ancien ; vide sur une seule journée */
+  recapJours?: RecapJour[];
   /** Les 10 dernières ventes du lieu sur la période (retour de Sébastien du 16/11) */
   dernieresVentes: StatsGlobales["dernieresVentes"];
   granularite: Granularite;
@@ -887,6 +916,8 @@ export interface Vente {
   photoUrl: string | null;
   /** Sans photo : pourquoi (borne qui n'envoie pas ses photos, photo pas encore reçue…) */
   raisonSansPhoto?: string | null;
+  /** Événement booth : photoUrl est la vignette chez Booth (404 possible, la raison s'affiche alors) */
+  photoBooth?: boolean;
   /** Nom de la carte de test (Paramètres) : vente hors chiffres réels ; null pour une vraie vente */
   carteTest: string | null;
   /** Codes de remise utilisés pour la vente (envoyé avec elle ou utilisé pendant sa séance) */
@@ -931,6 +962,10 @@ export interface RecapVente extends Vente {
   photoUuid: string | null;
   /** Page souvenir de la séance (QR imprimé) ; null sans média relié ou sans le droit de voir les médias */
   pageSouvenir?: string | null;
+  /** Événement booth : la photo est chez Booth (docs/photos-booth-dans-regie.md de l'API) */
+  photoBooth?: boolean;
+  /** Page de la photo chez Booth (« Voir chez Booth ») */
+  lienBooth?: string | null;
 }
 
 // Fiche événement d'un lieu (config de la borne, CDC page souvenir § 13). Montants en centimes.
@@ -977,6 +1012,8 @@ export interface ReglagesEvenement {
   tarifs: {
     /** Reprendre les tarifs du lieu (la grille ci-dessous est alors celle du lieu) */
     herite: boolean;
+    /** Événement gratuit : la borne ne fait rien payer (enablePayment à faux) ; la grille reste enregistrée */
+    gratuit: boolean;
     paliers: { de: number; prixCents: number }[];
     palierMisEnAvant: number | null;
     libelleMisEnAvant: string;
@@ -1056,6 +1093,8 @@ export interface EvenementPonctuel {
   heureFin: string | null;
   /** Reprend les tarifs du lieu */
   tarifsHerites: boolean;
+  /** Événement gratuit : rien n'est payé à la borne */
+  gratuit: boolean;
   /** Tarifs pratiqués (ceux du lieu s'il en hérite) */
   tarifs: GrilleTarifs;
   version: number;
@@ -1088,6 +1127,11 @@ export interface EvenementBooth {
   zip: ZipSurMesure | null;
   /** Autres lieux où ce code est programmé : le zip y est servi aussi */
   autresLieux: number;
+  /**
+   * Le code est programmé sur un lieu que l'utilisateur ne gère pas : le zip de ce code lui est fermé (dépôt, case,
+   * téléchargement refusés par l'API, 403 ZIP_AUTRES_LIEUX). Revue du 03/12/2026.
+   */
+  zipVerrouille: boolean;
 }
 
 /**
@@ -1218,15 +1262,20 @@ export interface MediaResume {
   /** Vignette JPEG en data URL ; null pour une vidéo, un média pas encore téléchargé ou purgé */
   vignette: string | null;
   /** Séance payée (ventes acceptées, hors cartes de test) : total encaissé ; dans la liste de la galerie seulement */
-  venteSeance?: { montantTtcCents: number; paiements: number; moyenPaiement: string; approximatif?: boolean } | null;
+  venteSeance?: { montantTtcCents: number; paiements: number; moyenPaiement: string; tirages: number; approximatif?: boolean } | null;
+  /**
+   * Impression de la séance : tirages partis à l'imprimante (count_print du JSON, ou parcours ; null : la borne ne l'a pas
+   * dit) et tirages payés qui n'en sont pas sortis (0 : rien ne manque). Un bourrage n'est pas encore signalé par la borne.
+   */
+  impression?: { tirages: number | null; manquants: number } | null;
   /** Lieu du média (liste de la galerie et page « Photos ») */
   lieu?: { id: number; enseigne: string; ville: string | null } | null;
 }
 
 export interface PageMedias {
   total: number;
-  /** Séances payées et montant encaissé sur les filtres choisis (hors filtre « vente ») */
-  ventes: { seancesPayees: number; montantTtcCents: number };
+  /** Séances payées, montant encaissé et séances payées aux tirages manquants, sur les filtres (hors filtres vente et impression) */
+  ventes: { seancesPayees: number; montantTtcCents: number; tiragesManquants: number };
   /** Types de média présents sur les filtres (choix du filtre « Type ») */
   types: string[];
   page: number;
@@ -1243,6 +1292,49 @@ export interface ResumeMedias {
   enErreur: number;
   parEvenement: { id: number; code: string; nom: string | null; habituel: boolean; total: number }[];
   parType: { type: string; total: number }[];
+  /** Créneaux booth du lieu : leurs photos restent chez Booth, la galerie les lit là-bas */
+  booth?: CreneauBoothGalerie[];
+}
+
+/** Créneau booth du lieu dans la galerie (jours « AAAA-MM-JJ », heures « HH:mm » de Paris) */
+export interface CreneauBoothGalerie {
+  id: number;
+  code: string;
+  nom: string | null;
+  /** Événement booth par défaut du lieu : pas de dates, seulement celles choisies dans la galerie */
+  parDefaut: boolean;
+  dateDebut: string;
+  dateFin: string;
+  heureDebut: string | null;
+  heureFin: string | null;
+}
+
+/** Photo d'un événement booth, lue chez Booth (adresses publiques de Booth, rien n'est copié dans la Régie) */
+export interface PhotoBooth {
+  uuid: string | null;
+  borne: string | null;
+  datePhoto: string | null;
+  video: boolean;
+  urlPhoto: string | null;
+  urlVignette: string | null;
+  nbTirages: number | null;
+  test: boolean;
+  /** Une vraie vente du lieu a le photo_uuid de cette photo */
+  vendue: boolean;
+  /** Page de la photo chez Booth ; null sans photo_uuid */
+  lienBooth: string | null;
+}
+
+export interface PagePhotosBooth {
+  total: number;
+  page: number;
+  parPage: number;
+  /** Période demandée à Booth, heure locale « AAAA-MM-JJ HH:MM:SS » ; null : sans limite */
+  du: string | null;
+  au: string | null;
+  /** Bornes affectées au lieu sur la période */
+  bornes: string[];
+  photos: PhotoBooth[];
 }
 
 export interface MediaDetail extends MediaResume {
@@ -1251,6 +1343,8 @@ export interface MediaDetail extends MediaResume {
   pageSouvenir: string | null;
   /** Achat numérique sans tirage (digital_only du JSON) */
   numeriqueSeul: boolean;
+  /** Imprimante du premier tirage (bornes récentes) : modèle, sinon file d'impression */
+  imprimante: string | null;
   /** E-mails de la séance : inscriptions (page souvenir, ou adresses tapées sur la borne) et leurs envois */
   envois: { adresses: number; borne: number; envoyes: number; enAttente: number };
   dateSave: string | null;
@@ -1285,7 +1379,7 @@ export interface MediaDetail extends MediaResume {
  */
 export async function fichierProtege(chemin: string): Promise<string> {
   const t = await jeton();
-  const res = await fetch(`${API_URL}${chemin}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} });
+  const res = await fetch(`${API_URL}${chemin}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...enTetesComme() } });
   if (!res.ok) throw new ErreurApi(res.status, await res.json().catch(() => ({})));
   return URL.createObjectURL(await res.blob());
 }

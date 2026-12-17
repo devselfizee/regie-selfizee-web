@@ -10,7 +10,7 @@ import { ChargeurDroits, PageGuard } from "@/lib/perms";
 import { estCompteClient } from "@/lib/auth";
 
 // Pages publiques (invités, sans compte) : ni connexion Keycloak, ni barre ni menu de la plateforme
-const PUBLIQUES = ["/mes-photos"];
+const PUBLIQUES = ["/mes-photos", "/c"];
 // Pages plein écran (studio de cadres) : connecté, mais sans la barre ni le menu de la plateforme
 const PLEIN_ECRAN = /^\/lieux\/\d+\/evenement\/studio\//;
 
