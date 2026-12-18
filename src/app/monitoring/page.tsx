@@ -219,7 +219,15 @@ function Tableau({ bornes, onDetail, finJournee, mqtt }: { bornes: BorneSupervis
                 )}
               </td>
               <td className="py-2 pr-3">
-                <span className="inline-flex items-center gap-1.5"><Point ok={b.terminalOk} /> {b.terminalOk === null ? "—" : b.terminalOk ? "Prêt" : "En erreur"}</span>
+                {/* Borne hors ligne : l'état du terminal n'est plus connu (retour de Sébastien du 18/12 : « Prêt » sur une borne éteinte) */}
+                {b.enLigne || b.terminalOk === null ? (
+                  <span className="inline-flex items-center gap-1.5"><Point ok={b.terminalOk} /> {b.terminalOk === null ? "—" : b.terminalOk ? "Prêt" : "En erreur"}</span>
+                ) : (
+                  <span className="inline-flex flex-col" title={`Au dernier signal, ${depuis(b.etatLe ?? b.dernierPing)}`}>
+                    <span className="inline-flex items-center gap-1.5 text-ink-muted"><Point ok={null} /> Inconnu</span>
+                    <span className={`text-xs ${b.terminalOk ? "text-ink-muted" : "text-bad"}`}>{b.terminalOk ? "prêt" : "en erreur"} au dernier signal</span>
+                  </span>
+                )}
               </td>
               <td className="py-2 pr-3 text-right">{euros(b.journee.caTtcCents)}</td>
               <td className="py-2 pr-3 text-right">{nombre(b.journee.ventes)}</td>
@@ -239,11 +247,14 @@ function DetailBorne({ b }: { b: BorneSupervisee }) {
   const erreurs = (composant: string, prefixe: string) => b.erreurs.filter((e) => e.composant === composant || e.code.startsWith(prefixe));
   const carte = (titre: string, ok: boolean | null, valeur: string, lignes: (string | null | false)[], errs: BorneSupervisee["erreurs"] = []) => (
     <div className="rounded-md bg-surface-2 p-3 text-sm">
-      <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-ink-2"><Point ok={errs.length ? false : ok} /> {titre}</div>
-      <div className="mt-1 font-semibold">{errs.length ? libelleErreurBorne(errs[0].code) : valeur}</div>
+      <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-ink-2"><Point ok={errs.length && b.enLigne ? false : ok} /> {titre}</div>
+      <div className="mt-1 font-semibold">{errs.length ? `${libelleErreurBorne(errs[0].code)}${b.enLigne ? "" : " (au dernier signal)"}` : valeur}</div>
       {[...errs.map((e) => e.message ?? e.code), ...lignes].filter(Boolean).map((l, i) => <div key={i} className="text-xs text-ink-2">{l}</div>)}
     </div>
   );
+  // Borne hors ligne : imprimante et terminal ne sont plus connus, l'état du dernier signal passe en détail (retour du 18/12)
+  const composant = (ok: boolean | null) => (b.enLigne ? ok : null);
+  const valeurComposant = (ok: boolean | null, pret: string) => (ok === null ? "—" : !b.enLigne ? "Inconnu (borne hors ligne)" : ok ? pret : "En erreur");
   const j = b.journee;
   return (
     <div className="space-y-3">
@@ -252,12 +263,15 @@ function DetailBorne({ b }: { b: BorneSupervisee }) {
         {b.lieu && (b.lieuOuvert ? " · lieu ouvert" : b.prochaineOuverture ? ` · lieu fermé, ouvre ${prochainement(b.prochaineOuverture)}` : " · lieu fermé")}
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {carte("Imprimante", b.imprimanteOk, b.imprimanteOk === null ? "—" : b.imprimanteOk ? "Prête" : "En erreur", [
+        {carte("Imprimante", composant(b.imprimanteOk), valeurComposant(b.imprimanteOk, "Prête"), [
+          !b.enLigne && b.imprimanteOk !== null && `${b.imprimanteOk ? "prête" : "en erreur"} au dernier signal, ${depuis(b.etatLe ?? b.dernierPing)}`,
           b.papier && `${nombre(b.papier.restant)} tirages restants`,
           b.papier?.ruban !== null && b.papier?.ruban !== undefined && `ruban : ${nombre(b.papier.ruban)}`,
           b.papier && `relevé ${depuis(b.papier.le)}`,
         ], erreurs("imprimante", "PRN_"))}
-        {carte("Terminal de paiement", b.terminalOk, b.terminalOk === null ? "—" : b.terminalOk ? "Prêt" : "En erreur", [b.etatLe && `sondé ${depuis(b.etatLe)}`, j.echecs > 0 && `${j.echecs} paiement(s) non abouti(s) aujourd'hui`], erreurs("module_paiement", "TPE_"))}
+        {carte("Terminal de paiement", composant(b.terminalOk), valeurComposant(b.terminalOk, "Prêt"), [
+          !b.enLigne && b.terminalOk !== null && `${b.terminalOk ? "prêt" : "en erreur"} au dernier signal`,
+          b.etatLe && `sondé ${depuis(b.etatLe)}`, j.echecs > 0 && `${j.echecs} paiement(s) non abouti(s) aujourd'hui`], erreurs("module_paiement", "TPE_"))}
         {carte("Appareil photo", null, b.dernierePhoto ? "Photos prises" : "—", [b.dernierePhoto && `dernière photo ${depuis(b.dernierePhoto)}`], erreurs("camera", "CAM_"))}
         {carte("Réseau", b.enLigne, b.enLigne ? "Connectée" : "Hors ligne", [`dernier signal ${depuis(b.dernierPing)}`], erreurs("reseau", "NET_"))}
         {carte("La soirée", j.seances > 0 || null, `${nombre(j.seances)} séance${j.seances > 1 ? "s" : ""}`, [
