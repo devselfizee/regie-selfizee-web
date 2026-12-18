@@ -46,10 +46,10 @@ export function PrivatisationsLieu({ lieuId, peutEcrire }: { lieuId: number; peu
                 </div>
                 <div className="text-xs text-ink-2">
                   {p.offerte ? (
-                    <span className="font-medium">Offerte</span>
+                    <span className="font-medium">Privatisation offerte au lieu (non facturée)</span>
                   ) : (
                     <>
-                      <span className="font-medium text-ink">{euros(p.montantHtCents)} HT</span> · {euros(p.montantTtcCents)} TTC (TVA {tauxTexte(p.tauxTvaBp)})
+                      Facturé au lieu : <span className="font-medium text-ink">{euros(p.montantHtCents)} HT</span> · {euros(p.montantTtcCents)} TTC (TVA {tauxTexte(p.tauxTvaBp)})
                     </>
                   )}
                   {p.papierInclus ? " · papier inclus" : " · papier en plus"}
@@ -157,13 +157,18 @@ function FormPrivatisation({ lieuId, privatisation: p, onFini }: { lieuId: numbe
           <input type="date" className="champ" required min={f.debut} value={f.fin} onChange={(e) => setF({ ...f, fin: e.target.value })} />
         </label>
       </div>
+      {/* Le prix de la prestation, pas celui des photos (retour du 18/12 : « Offerte (0 €) » faisait penser aux photos) */}
+      <p className="rounded-md bg-surface-2 p-2 text-xs text-ink-2">
+        Prix que le lieu paie à Selfizee pour privatiser la borne. Ce n&apos;est pas le prix des photos : pendant la privatisation, les invités ne
+        paient pas leurs photos.
+      </p>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.offerte} onChange={(e) => setF({ ...f, offerte: e.target.checked })} /> Offerte (0 €)
+        <input type="checkbox" checked={f.offerte} onChange={(e) => setF({ ...f, offerte: e.target.checked })} /> Privatisation offerte au lieu (rien n&apos;est facturé au lieu)
       </label>
       {!f.offerte && (
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="etiquette">Montant HT (€) *</span>
+            <span className="etiquette">Prix de la privatisation facturé au lieu, HT (€) *</span>
             <input className="champ" required inputMode="decimal" placeholder="141,67" value={f.montantHt} onChange={(e) => setF({ ...f, montantHt: e.target.value })} />
           </label>
           <label className="block">
@@ -172,9 +177,9 @@ function FormPrivatisation({ lieuId, privatisation: p, onFini }: { lieuId: numbe
           </label>
         </div>
       )}
-      {!f.offerte && <p className="text-sm text-ink-2">TTC : <span className="font-medium text-ink">{ttc !== null ? euros(ttc) : "—"}</span></p>}
+      {!f.offerte && <p className="text-sm text-ink-2">Facturé au lieu, TTC : <span className="font-medium text-ink">{ttc !== null ? euros(ttc) : "—"}</span></p>}
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.papierInclus} onChange={(e) => setF({ ...f, papierInclus: e.target.checked })} /> Papier inclus
+        <input type="checkbox" checked={f.papierInclus} onChange={(e) => setF({ ...f, papierInclus: e.target.checked })} /> Papier inclus dans la privatisation
       </label>
       <label className="block">
         <span className="etiquette">Note</span>
