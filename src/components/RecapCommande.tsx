@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, fichierProtege, type RecapVente } from "@/lib/api";
+import { api, fichierProtege, telecharger, type RecapVente } from "@/lib/api";
 import { CHIFFRES_WALLET, chiffresPeutEtreWallet, dateHeure, euros, GRATUITES, libelleMoyen } from "@/lib/format";
 import { Badge, Chargement, Erreur } from "./Etat";
 import { Gate, usePerm } from "@/lib/perms";
@@ -58,11 +58,32 @@ function PhotoSeance({ v }: { v: RecapVente }) {
     };
   }, [uuid]);
   const alt = `Photo de la séance ${v.seance.code}`;
-  if (v.media?.video && grande) return <video src={grande} controls playsInline className="max-h-80 w-auto rounded shadow-lg" aria-label={alt} />;
+  // Télécharger le média (retour du 18/12) : seulement quand le fichier est là (lu avec le jeton), comme dans la galerie
+  const boutonTelecharger = uuid && grande && (
+    <button
+      type="button"
+      className="mt-3 rounded-md bg-white/10 px-3 py-1.5 text-sm text-white hover:bg-white/20"
+      onClick={() => telecharger(`/medias/${uuid}/fichier?telecharger=1`).catch(() => alert("Le fichier n'a pas pu être téléchargé."))}
+    >
+      <span aria-hidden>↓</span> Télécharger {v.media?.video ? "la vidéo" : "la photo"}
+    </button>
+  );
+  if (v.media?.video && grande)
+    return (
+      <div className="flex flex-col items-center">
+        <video src={grande} controls playsInline className="max-h-80 w-auto rounded shadow-lg" aria-label={alt} />
+        {boutonTelecharger}
+      </div>
+    );
   const src = grande ?? v.photoUrl;
   if (src && echec !== src) {
-    // eslint-disable-next-line @next/next/no-img-element -- vignette (data URL), fichier de l'API (blob) ou vignette chez Booth
-    return <img src={src} alt={alt} onError={() => setEchec(src)} className="max-h-80 w-auto rounded shadow-lg" />;
+    return (
+      <div className="flex flex-col items-center">
+        {/* eslint-disable-next-line @next/next/no-img-element -- vignette (data URL), fichier de l'API (blob) ou vignette chez Booth */}
+        <img src={src} alt={alt} onError={() => setEchec(src)} className="max-h-80 w-auto rounded shadow-lg" />
+        {boutonTelecharger}
+      </div>
+    );
   }
   return (
     <p className="max-w-xs text-center text-sm text-white/70">
