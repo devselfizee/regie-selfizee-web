@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { parcParDefaut, useParcsClient } from "./FiltresPage";
 import { api, type Parc } from "@/lib/api";
 
 // Supervision en direct (GET /supervision) : partagée par les pages Monitoring live et Papier.
@@ -53,15 +55,28 @@ export function useSupervision() {
 /** Parc d'une borne : celui de son lieu ; une borne sans lieu est à nous (comme la liste des bornes) */
 export const parcBorne = (b: BorneSupervisee): Parc => b.lieu?.parc ?? "SELFIZEE";
 
-/** Filtre de parc du Monitoring live et de l'État papier : notre parc par défaut, les autres au choix (retour du 13/11) */
-export function ChoixParc({ valeur, onChange }: { valeur: string; onChange: (parc: string) => void }) {
+/**
+ * Filtre de parc du Monitoring live et de l'État papier : notre parc par défaut, les autres au choix (retour du 13/11).
+ * Client : son parc client par défaut ; pas de filtre si ses lieux sont tous dans un même parc (retour de Sébastien du 14/12).
+ */
+export function useParcSupervision() {
+  const parcs = useParcsClient();
+  const [parc, setParc] = useState(() => parcParDefaut(parcs));
+  return { parc, setParc, parcs };
+}
+
+export function ChoixParc({ valeur, onChange, parcs }: { valeur: string; onChange: (parc: string) => void; parcs?: string[] | null }) {
+  if (parcs && parcs.length < 2) return null;
+  const options = [
+    { valeur: "SELFIZEE", libelle: "Parc Selfizee" },
+    { valeur: "CLIENT", libelle: "Parc client" },
+    { valeur: "TEST", libelle: "Parc test" },
+  ].filter((o) => !parcs || parcs.includes(o.valeur));
   return (
     <label className="block">
       <span className="etiquette">Parc</span>
       <select className="champ !w-48" value={valeur} onChange={(e) => onChange(e.target.value)}>
-        <option value="SELFIZEE">Parc Selfizee</option>
-        <option value="CLIENT">Parc client</option>
-        <option value="TEST">Parc test</option>
+        {options.map((o) => <option key={o.valeur} value={o.valeur}>{o.libelle}</option>)}
         <option value="">Tous les parcs</option>
       </select>
     </label>

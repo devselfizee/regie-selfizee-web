@@ -18,7 +18,7 @@ const PARCS = [
  * Compte client (ou salarié connecté à sa place) : les parcs de ses lieux, sans doublon ; null pour un salarié.
  * Un seul parc : pas de filtre de parc ; plusieurs : seulement les siens, son parc client par défaut (retour de Sébastien du 14/12).
  */
-function useParcsClient(): string[] | null {
+export function useParcsClient(): string[] | null {
   const moi = useMoi();
   if (!estCompteClient() || !moi.lieux.length) return null;
   return PARCS.map((p) => p.valeur).filter((v) => moi.lieux.some((l) => (l.parc ?? "SELFIZEE") === v));
@@ -77,12 +77,16 @@ export interface EtatFiltresPage {
 }
 
 /** Période, parc et lieu choisis ; un lieu choisi l'emporte sur le parc */
+/** Parc choisi par défaut : le parc client d'un client qui en a un, sinon son seul parc ; Selfizee pour un salarié */
+export const parcParDefaut = (parcsClient: string[] | null) =>
+  parcsClient ? (parcsClient.includes("CLIENT") ? "CLIENT" : (parcsClient[0] ?? "")) : "SELFIZEE";
+
 export function useFiltresPage(cleInitiale = "jour") {
   const parcsClient = useParcsClient();
   const [etat, setEtat] = useState<EtatFiltresPage>(() => ({
     cle: cleInitiale,
     perso: { du: ymd(plusJours(aujourdhui(), -29)), au: ymd(aujourdhui()) },
-    parc: parcsClient ? (parcsClient.includes("CLIENT") ? "CLIENT" : (parcsClient[0] ?? "")) : "SELFIZEE",
+    parc: parcParDefaut(parcsClient),
     lieuId: "",
   }));
   const choisie = PERIODES.find((p) => p.cle === etat.cle);

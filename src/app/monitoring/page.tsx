@@ -10,7 +10,7 @@ import { PageGuard, usePerm } from "@/lib/perms";
 import { Badge, Chargement, EnTete, Erreur, Section } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { libelleErreurBorne } from "@/lib/erreursBorne";
-import { ChoixParc, parcBorne, tonPapier, useSupervision, type BorneSupervisee } from "@/components/Supervision";
+import { ChoixParc, parcBorne, useParcSupervision, tonPapier, useSupervision, type BorneSupervisee } from "@/components/Supervision";
 
 // Monitoring live (demande de Sébastien, 02/11/2026) : en un écran, ce qui marche et ce qui ne marche pas.
 // Une borne doit être allumée quand son lieu est ouvert (horaires, saison et fermetures de la fiche).
@@ -58,7 +58,7 @@ function Monitoring() {
   const { data, error, isPending, isFetching } = useSupervision();
   const mqtt = useEtatsMqtt();
   const [detail, setDetail] = useState<BorneSupervisee | null>(null);
-  const [parc, setParc] = useState("SELFIZEE");
+  const { parc, setParc, parcs } = useParcSupervision();
   // Blocs repliés (retour de Sébastien : il y en aura beaucoup) ; « Éteintes, lieu fermé » replié par défaut, mémorisé
   const [replies, setReplies] = useState<Set<string>>(() => {
     try {
@@ -105,7 +105,7 @@ function Monitoring() {
       <EnTete
         titre="Monitoring live"
         sousTitre={`Mis à jour ${dateHeure(data.maintenant)}${isFetching ? " · actualisation…" : ""} · toutes les 30 s · journée depuis ${dateHeure(data.debutJournee)}`}
-        actions={<ChoixParc valeur={parc} onChange={setParc} />}
+        actions={<ChoixParc valeur={parc} onChange={setParc} parcs={parcs} />}
       />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
