@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDeLaRequete } from "@/lib/adminServeur";
+import { accesIaDeLaRequete } from "@/lib/adminServeur";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -9,9 +9,9 @@ export const runtime = "nodejs";
  * (gemini-2.5-flash-image), repris de Kalifun. Clé GOOGLE_AI_API_KEY, lue à l'exécution côté serveur.
  * Sortie { id, url (data URL), prompt }.
  *
- * ⚠️ Proxy PAYANT à l'image : réservé aux admins de la Régie. Le panneau envoie le jeton Keycloak, que
- * l'API Régie valide (GET /utilisateurs/moi) ; corps, prompt et images de référence bornés, limite naïve
- * par utilisateur.
+ * ⚠️ Proxy PAYANT à l'image : réservé à qui a le droit d'utiliser l'IA du studio. Le panneau envoie le jeton
+ * Keycloak, que l'API Régie valide (GET /studio/ia/acces) ; corps, prompt et images de référence bornés, limite
+ * naïve par utilisateur.
  */
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent";
 
@@ -48,8 +48,9 @@ function consigne(demande: string, nbRefs: number): string {
 }
 
 export async function POST(req: Request) {
-  const qui = await adminDeLaRequete(req);
-  if (!qui) return NextResponse.json({ error: "Réservé aux administrateurs de la Régie (reconnectez-vous)." }, { status: 401 });
+  const acces = await accesIaDeLaRequete(req);
+  if ("refus" in acces) return NextResponse.json({ error: acces.refus.message }, { status: acces.refus.status });
+  const qui = acces.email;
 
   const cle = process.env.GOOGLE_AI_API_KEY;
   if (!cle) return NextResponse.json({ error: "Clé API Google non configurée (GOOGLE_AI_API_KEY)." }, { status: 500 });
