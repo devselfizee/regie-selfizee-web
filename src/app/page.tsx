@@ -16,6 +16,7 @@ import { axeCategorie, axeValeur, Graphique, type Jetons } from "@/components/Gr
 import { PrevisionGlobaleSection } from "@/components/SectionPrevision";
 import { DernieresVentes } from "@/components/DernieresVentes";
 import { RecapJours } from "@/components/RecapJours";
+import { AlertesPapier } from "@/components/AlertesPapier";
 import { aujourdhui, FiltresPage, useFiltresPage, ymd } from "@/components/FiltresPage";
 import { Chargement, EnTete, Erreur, Section, Vide } from "@/components/Etat";
 import { useMoi } from "@/lib/session";
@@ -78,6 +79,10 @@ function VueGlobale() {
         }
       />
 
+      {/* Bornes dont le papier passe dans le rouge (moins de 100 tirages), pour le parc ou le lieu choisi */}
+      <div className="mb-6 empty:hidden">
+        <AlertesPapier parc={f.parc} lieuId={f.lieuId} />
+      </div>
       {error && <Erreur erreur={error} />}
       {isPending && !error && <Chargement />}
       {data && <Contenu data={data} ht={ht} granularite={gran} setGranularite={setGranularite} parc={f.etat.parc} lieuId={f.etat.lieuId} />}
