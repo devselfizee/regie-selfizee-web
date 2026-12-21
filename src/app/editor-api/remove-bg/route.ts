@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDeLaRequete } from "@/lib/adminServeur";
+import { accesIaDeLaRequete } from "@/lib/adminServeur";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -9,14 +9,15 @@ export const runtime = "nodejs";
  * Selfizee (app/api/remove-bg), l'image part au service de détourage :
  * POST {REMOVE_BG_API_URL}/api/ext/remove-bg?model_type=hr, jeton dans l'en-tête X-API-TOKEN. Mêmes
  * valeurs que API_URL et API_TOKEN de background-removal, lues à l'exécution. Renvoie le PNG détouré.
- * Réservé aux admins de la Régie.
+ * Réservé à qui a le droit d'utiliser l'IA du studio (contrôlé par l'API Régie).
  */
 const MAX_IMAGE = 25 * 1024 * 1024;
 // Modèles proposés par background-removal (components/ModelSelector.js)
 const MODELES = new Set(["standard", "hr", "matting"]);
 
 export async function POST(req: Request) {
-  if (!(await adminDeLaRequete(req))) return NextResponse.json({ error: "Réservé aux administrateurs de la Régie (reconnectez-vous)." }, { status: 401 });
+  const acces = await accesIaDeLaRequete(req);
+  if ("refus" in acces) return NextResponse.json({ error: acces.refus.message }, { status: acces.refus.status });
 
   const base = (process.env.REMOVE_BG_API_URL ?? "").trim().replace(/\/+$/, "");
   const jeton = process.env.REMOVE_BG_API_TOKEN ?? "";
