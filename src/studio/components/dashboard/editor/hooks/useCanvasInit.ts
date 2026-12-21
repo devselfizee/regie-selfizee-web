@@ -15,6 +15,7 @@ import {
 import { getCanvasDimensions } from "../types";
 import {
   createSaveHistory,
+  dessinSerialise,
   smartRepositionFromPreviousFormat,
 } from "../canvas/canvasHistory";
 import {
@@ -665,6 +666,15 @@ export function useCanvasInit(params: any) {
         isRestoringRef, autoSaveKey, initialFrameName, frameId,
         setFrameName, setBgColor, saveHistory,
       );
+      // Régie : le dessin tel qu'ouvert (cadre enregistré ou cadre du lieu repris), retenu une fois le chargement
+      // retombé (repères, numéros des shoots, première entrée de l'historique à +200 ms). À l'enregistrement,
+      // useCanvasExport dit s'il est resté le même : une copie non retouchée garde le dessin de son modèle.
+      if (initialCanvasState && stateToRestore === initialCanvasState) {
+        setTimeout(() => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          try { if (fabricRef.current === canvas) (canvas as any)._dessinOuvert = dessinSerialise(canvas); } catch { /* éditeur fermé entre-temps */ }
+        }, 600);
+      }
 
       // Helper: get type name + gender for history labels
       const getTypeName = (t: any): { name: string; fem: boolean; icon: string } => {

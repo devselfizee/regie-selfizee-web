@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import FrameEditor from "@/studio/components/dashboard/FrameEditor";
 import { useTypeFormats } from "@/studio/components/dashboard/editor/hooks/useTypeFormats";
 import { reinitialiserFiltresModeles, setPendingAutoModel, type CatalogueItem } from "@/studio/components/dashboard/editor/panels/PanelModeles";
@@ -69,6 +70,7 @@ export function StudioRegie({ lieuId, gabarit, nomLieu, cadre, apiCadre, creerCo
   }, [kit]);
 
   const router = useRouter();
+  const client = useQueryClient();
   const nav = useNavigationStudio();
   const { formats, loading } = useTypeFormats("cadres");
   // Cadre du lieu choisi ici (départ « Cadre du lieu » d'une composition existante)
@@ -80,6 +82,10 @@ export function StudioRegie({ lieuId, gabarit, nomLieu, cadre, apiCadre, creerCo
   // change sans remonter l'éditeur, sinon le dessin en cours serait perdu (comme dans Kalifun)
   const [effectif, setEffectif] = useState<{ format: Format; gabarit: Gabarit } | null>(null);
   const [canvasInitial, setCanvasInitial] = useState<string | undefined>(cadre?.canvas ?? modele?.canvas);
+  // Le dessin ouvert dans l'éditeur (cadre rouvert, cadre du lieu repris), puis celui du dernier enregistrement :
+  // annoncé à l'API, qui le laisse au cadre tant qu'il n'est pas retouché. Une copie non retouchée ne revient
+  // donc pas dans la liste « Cadres du lieu » (retour du 21/12/2026). Repartir d'une page blanche l'oublie.
+  const [dessinOuvert, setDessinOuvert] = useState<string | null>((cadre ?? modele)?.dessin ?? null);
   const [enregistre, setEnregistre] = useState(Boolean(cadre));
   const [cheminCadre, setCheminCadre] = useState(apiCadre);
   const [choixApresEnregistrement, setChoixApresEnregistrement] = useState(false);
@@ -119,6 +125,7 @@ export function StudioRegie({ lieuId, gabarit, nomLieu, cadre, apiCadre, creerCo
     setModeleLocal(null);
     setDepuisCatalogue(false);
     setCanvasInitial(undefined);
+    setDessinOuvert(null);
     if (formats.length === 1) choisirFormat(formats[0]);
     else setEtape("format");
   };
@@ -133,6 +140,7 @@ export function StudioRegie({ lieuId, gabarit, nomLieu, cadre, apiCadre, creerCo
     setFormat(f);
     setGab(f.gabarits[0] ?? { id: "vierge", name: "Page blanche", photoZones: [], textZones: [] });
     setCanvasInitial(undefined);
+    setDessinOuvert(null);
     setDepuisCatalogue(true);
     setEtape("editeur");
   };
@@ -145,6 +153,7 @@ export function StudioRegie({ lieuId, gabarit, nomLieu, cadre, apiCadre, creerCo
     setEffectif(null);
     setDepuisCatalogue(false);
     setCanvasInitial(m.canvas);
+    setDessinOuvert(m.dessin ?? null);
     setEtape("editeur");
   };
 
@@ -202,8 +211,12 @@ export function StudioRegie({ lieuId, gabarit, nomLieu, cadre, apiCadre, creerCo
         canvas: p.canvasState,
         image: p.imageDataUrl,
         vignette: p.thumbnailDataUrl || null,
+        ...(dessinOuvert ? { dessin: dessinOuvert, inchange: p.inchange === true } : {}),
       },
     });
+    setDessinOuvert(r.dessin ?? null);
+    // La liste « Cadres du lieu » compte ce cadre dès le prochain passage
+    client.invalidateQueries({ queryKey: ["cadres-du-lieu", lieuId] });
     return { id: r.id != null ? String(r.id) : r.compositionId };
   };
 
@@ -292,6 +305,7 @@ export function StudioRegie({ lieuId, gabarit, nomLieu, cadre, apiCadre, creerCo
                 setFormat(f);
                 setGab(g);
                 setCanvasInitial(undefined);
+                setDessinOuvert(null);
               }}
               onFormatAutoSwitch={(f, g) => setEffectif({ format: f, gabarit: g })}
             />

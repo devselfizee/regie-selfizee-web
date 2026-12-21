@@ -164,7 +164,7 @@ function NouveauFormat({ lieuId, fiche, nomLieu, apiEvenement, pageRetour, cleFi
       apiCadre={null}
       creerComposition={creerComposition}
       departInitial={depart}
-      modele={depart === "lieu" && modele.data ? { gabarit, formatId: modele.data.formatId, gabaritStudioId: modele.data.gabaritStudioId, canvas: modele.data.canvas } : null}
+      modele={depart === "lieu" && modele.data ? { gabarit, formatId: modele.data.formatId, gabaritStudioId: modele.data.gabaritStudioId, canvas: modele.data.canvas, dessin: modele.data.dessin } : null}
       onRetourFormat={versFormat}
       onRetourDepart={versDepart}
       pageRetour={pageRetour}
