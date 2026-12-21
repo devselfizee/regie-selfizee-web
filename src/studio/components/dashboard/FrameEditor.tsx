@@ -260,11 +260,11 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
 
   const {
     deleteSelected, duplicateSelected, bringForward, sendBackward, bringToFront, sendToBack,
-    toggleLock, copySelected, pasteClipboard, alignObjects,
+    toggleLock, copySelected, pasteClipboard, alignObjects, centrerDansLaPage,
     copyStyle, pasteStyle,
     clipboardRef, showShootDeleteAlert, setShowShootDeleteAlert,
   } = useObjectActions({
-    fabricRef, canvasWidth, canvasHeight, BLEED_PX,
+    fabricRef, canvasWidth, canvasHeight, BLEED_PX, decoupes: format.decoupes,
     selectedObj, setSelectedObj, cleanupTools,
   });
 
@@ -649,6 +649,7 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
         startSelectArea={startSelectArea} showSelectionPopup={showSelectionPopup}
         applyFade={applyFade}
         alignObjects={alignObjects}
+        centrerDansLaPage={centrerDansLaPage}
         addShootZone={addShootZone}
         enterGroupEditing={enterGroupEditing}
         fadeOrigImgRef={fadeOrigImgRef}

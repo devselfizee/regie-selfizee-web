@@ -4,6 +4,8 @@ import { useCallback, useRef, useState } from "react";
 import { stabilizeBlobSrc, getCheckerCanvas } from "../canvas/canvasUtils";
 import { CUSTOM_PROPS } from "../types";
 import { renumeroterShoots } from "../canvas/canvasSetup";
+import { partieDuPoint, partiesDeLaPage } from "../canvas/partiesDeLaPage";
+import type { Decoupe } from "@/studio/lib/gabarits";
 import { useEditorStore } from "../store/editorStore";
 import { apresAjoutDePhotos, autoriserAjout, autoriserSuppression, avecLeurPaire, photosAjouteesPar } from "@/studio/regie/photosDuCadre";
 
@@ -38,6 +40,8 @@ interface UseObjectActionsParams {
   canvasWidth: number;
   canvasHeight: number;
   BLEED_PX: number;
+  /** Traits de découpe du format : « centrer » se fait dans la partie de la page où est l'élément */
+  decoupes?: Decoupe[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   selectedObj: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,7 +50,7 @@ interface UseObjectActionsParams {
 }
 
 export function useObjectActions({
-  fabricRef, canvasWidth, canvasHeight, BLEED_PX,
+  fabricRef, canvasWidth, canvasHeight, BLEED_PX, decoupes,
   selectedObj, setSelectedObj, cleanupTools,
 }: UseObjectActionsParams) {
   const [showShootDeleteAlert, setShowShootDeleteAlert] = useState(false);
@@ -513,9 +517,35 @@ export function useObjectActions({
     canvas.fire("object:modified", { target: newSel, _historyLabel: "Alignement" });
   }, [fabricRef]);
 
+  /**
+   * Centre l'élément sélectionné (ou la sélection multiple, d'un bloc) dans la page, sur un axe : « h » le place au
+   * milieu de la largeur, « v » au milieu de la hauteur (demande du 21/12/2026). Sur un format découpé (bandelette +
+   * carte souvenir), c'est le milieu de la partie où il se trouve : la bande ou la carte, pas le trait de découpe.
+   * Mesuré sur son rectangle englobant : juste aussi pour un élément tourné, ou dont l'origine est au centre.
+   */
+  const centrerDansLaPage = useCallback((axe: "h" | "v") => {
+    const canvas = fabricRef.current;
+    // L'objet réel de Fabric (selectedObj peut être une copie sans méthodes)
+    const obj = canvas?.getActiveObject();
+    if (!canvas || !obj) return;
+    if (axe === "h" ? obj.lockMovementX : obj.lockMovementY) return;
+    obj.setCoords();
+    const br = obj.getBoundingRect();
+    const cx = br.left + br.width / 2;
+    const cy = br.top + br.height / 2;
+    const partie = partieDuPoint(partiesDeLaPage(decoupes, BLEED_PX, canvasWidth, canvasHeight), cx, cy);
+    if (axe === "h") obj.set({ left: (obj.left || 0) + ((partie.x1 + partie.x2) / 2 - cx) });
+    else obj.set({ top: (obj.top || 0) + ((partie.y1 + partie.y2) / 2 - cy) });
+    obj.setCoords();
+    canvas.requestRenderAll();
+    // Position affichée dans la barre du bas, et historique (Ctrl+Z)
+    useEditorStore.getState().forceRender((n: number) => n + 1);
+    canvas.fire("object:modified", { target: obj, _historyLabel: axe === "h" ? "Centrage horizontal" : "Centrage vertical" });
+  }, [fabricRef, decoupes, BLEED_PX, canvasWidth, canvasHeight]);
+
   return {
     deleteSelected, duplicateSelected, bringForward, sendBackward, bringToFront, sendToBack,
-    toggleLock, copySelected, pasteClipboard, alignObjects,
+    toggleLock, copySelected, pasteClipboard, alignObjects, centrerDansLaPage,
     copyStyle, pasteStyle, styleClipboardRef,
     clipboardRef, showShootDeleteAlert, setShowShootDeleteAlert,
   };
