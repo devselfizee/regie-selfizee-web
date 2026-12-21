@@ -134,6 +134,39 @@ export function createWeakMemo<K extends object, V>(fn: (key: K) => V): (key: K)
 /* ── Image loading ── */
 
 /**
+ * Régie : avant un export, recharge en `crossOrigin: "anonymous"` les images venues d'un autre domaine sans ce
+ * réglage (quel que soit l'outil qui les a posées) : une seule suffit à rendre le canvas « tainted », et toDataURL
+ * refuse alors tout. Une image que son serveur ne laisse pas charger ainsi reste telle quelle.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function reparerImagesSansCors(canvas: any): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const images: any[] = [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const parcourir = (objets: any[]) => {
+    for (const o of objets ?? []) {
+      if (!o) continue;
+      if (typeof o.getSrc === "function" && typeof o.setSrc === "function") images.push(o);
+      if (typeof o.getObjects === "function") parcourir(o.getObjects());
+      if (o.clipPath) parcourir([o.clipPath]);
+    }
+  };
+  parcourir(canvas.getObjects());
+  for (const img of images) {
+    try {
+      const src: string = img.getSrc() || "";
+      if (!/^https?:\/\//i.test(src) || img.getCrossOrigin?.()) continue;
+      if (new URL(src, window.location.href).origin === window.location.origin) continue;
+      // setSrc remet la taille de l'image entière : on garde le recadrage
+      const { width, height } = img;
+      await img.setSrc(src, { crossOrigin: "anonymous" });
+      img.set({ width, height, dirty: true });
+      img.setCoords();
+    } catch { /* serveur sans CORS : l'image reste comme elle était */ }
+  }
+}
+
+/**
  * Load an image efficiently using decode() for non-blocking decoding,
  * with fallback to onload for older browsers.
  */

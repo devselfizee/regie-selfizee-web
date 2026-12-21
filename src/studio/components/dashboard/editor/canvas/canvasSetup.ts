@@ -6,6 +6,7 @@ import { CUSTOM_PROPS } from "../types";
 import { loadCanvasState } from "./canvasDB";
 import { creerZonesBorneDuGabarit, reglerZoneBorne } from "@/studio/regie/zonesBorne";
 import { sansCasser } from "@/studio/regie/sansCasser";
+import { estImageStudio } from "@/studio/lib/api";
 
 // Module-level guard: fabric global defaults/prototype controls are mutated
 // only once, not on every createCanvas() call.
@@ -701,6 +702,11 @@ export async function restoreCanvasState(
             if (typeof o.src === "string" && o.src.startsWith("/uploads/")) {
               o.src = `${BACKEND_BASE}${o.src}`;
             }
+            // Régie : une image recadrée, détourée, fondue… naît en data URL, sans crossOrigin ; l'enregistrement
+            // remplaçait son adresse par celle de l'API sans le poser. Rechargée telle quelle, elle interdisait tout
+            // export : le cadre rouvert ne s'enregistrait plus.
+            if (estImageStudio(o.src) && !o.crossOrigin) o.crossOrigin = "anonymous";
+            if (o.clipPath && typeof o.clipPath === "object") resolveRelativeUrls([o.clipPath]);
             if (Array.isArray(o.objects)) resolveRelativeUrls(o.objects);
           }
         };

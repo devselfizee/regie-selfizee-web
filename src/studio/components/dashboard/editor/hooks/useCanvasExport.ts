@@ -1,9 +1,9 @@
 import { useState, useCallback, useRef } from "react";
 import { CUSTOM_PROPS, EXPORT_MULTIPLIER } from "../types";
-import { buildBlobMap, fixBlobUrls, fetchWithTimeout } from "../canvas/canvasUtils";
+import { buildBlobMap, fixBlobUrls, fetchWithTimeout, reparerImagesSansCors } from "../canvas/canvasUtils";
 import { dessinSerialise } from "../canvas/canvasHistory";
 import { toast } from "../../Toast";
-import { apiUrl, envoyerImageStudio } from "@/studio/lib/api";
+import { apiUrl, envoyerImageStudio, estImageStudio } from "@/studio/lib/api";
 
 const PRINT_MARGIN = 20;
 
@@ -633,6 +633,8 @@ export function useCanvasExport({
     const finalScale2 = targetW2 / canvasWidth;
     try {
       canvas.discardActiveObject();
+      // Régie : aucune image ne doit rendre le canvas « tainted », sinon l'export échoue en bloc
+      await reparerImagesSansCors(canvas);
 
       // Régie : le dessin a-t-il été retouché depuis son ouverture (ou le dernier enregistrement) ? Lu ici, avant
       // que l'export ne masque des calques. Sans dessin ouvert (modèle vierge, catalogue), il est nouveau.
@@ -685,9 +687,11 @@ export function useCanvasExport({
           if (typeof o.src === "string") {
             if (o.src.startsWith("data:image/")) {
               const url = await uploadDataUrl(o.src);
-              if (url) o.src = url;
+              // L'adresse est sur un autre domaine : sans crossOrigin, le cadre rouvert ne s'exporterait plus
+              if (url) { o.src = url; o.crossOrigin = "anonymous"; }
             } else {
               o.src = toRelativeUrl(o.src);
+              if (estImageStudio(o.src) && !o.crossOrigin) o.crossOrigin = "anonymous";
             }
           }
           if (Array.isArray(o.objects)) await cleanAndUploadSrcs(o.objects);
