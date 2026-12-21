@@ -16,6 +16,27 @@ import {
 
 export type { HistoryEntry } from "./jsonDiff";
 
+/**
+ * Régie : le dessin tel qu'il s'enregistre (repères et calques de l'interface retirés), en une chaîne. Sert à
+ * savoir si un cadre a été retouché depuis son ouverture : comparé à lui-même dans la même session, il ne dépend
+ * ni de la machine ni de ce que l'éditeur réécrit au chargement (noms de polices, mesures des textes).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function dessinSerialise(canvas: any): string {
+  const json = canvas.toObject(CUSTOM_PROPS);
+  const objets = canvas.getObjects();
+  // Comme saveHistory : Fabric peut ignorer les propriétés « _ » dans toObject
+  if (json.objects && objets.length === json.objects.length) {
+    for (let i = 0; i < objets.length; i++) {
+      for (const prop of CUSTOM_PROPS) if (objets[i][prop] !== undefined) json.objects[i][prop] = objets[i][prop];
+    }
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const dessin = (json.objects ?? []).filter((o: any) =>
+    !(o._isDesignAreaBg || o._isGuideline || o._isPenOverlay || o._isPenPreview || o._isFeatherPreview || o._isCropRect || o._isCropOverlay || o._isCropPreview));
+  return JSON.stringify([dessin, json.background ?? null]);
+}
+
 // ── History system (saveHistory with image dedup + delta diffs) ──
 
 function hashStr(s: string): string {

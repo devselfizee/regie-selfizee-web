@@ -11,6 +11,8 @@ import { FORMATS_KIT } from "./formatsKit";
 
 export interface CadreDuLieu extends CadreEvenement {
   evenement: { id: number; nom: string | null; habituel: boolean; code: string };
+  /** Autres cadres du lieu au même dessin (copies non retouchées) : la liste n'en montre qu'un par dessin */
+  copies?: number;
 }
 
 /** Le dessin à reprendre : format et gabarit du studio, et l'état Fabric du canvas. */
@@ -19,6 +21,8 @@ export interface ModeleDepart {
   formatId: string;
   gabaritStudioId: string | null;
   canvas: string;
+  /** Dessin du cadre repris : la copie le garde tant qu'elle n'est pas retouchée */
+  dessin?: string | null;
 }
 
 /** Route API du cadre (son contenu se lit sur l'événement qui le porte). */
@@ -57,8 +61,8 @@ export function ChoixCadreLieu({ lieuId, gabarit, onChoisir, chargerDessin = fal
     setLecture(repereCadre(c));
     setErreur(null);
     try {
-      const d = await api<{ canvas: string }>(cheminCadreDuLieu(lieuId, c));
-      onChoisir(c, { gabarit: c.gabarit, formatId: c.formatId, gabaritStudioId: c.gabaritStudioId, canvas: d.canvas });
+      const d = await api<{ canvas: string; dessin?: string }>(cheminCadreDuLieu(lieuId, c));
+      onChoisir(c, { gabarit: c.gabarit, formatId: c.formatId, gabaritStudioId: c.gabaritStudioId, canvas: d.canvas, dessin: d.dessin ?? c.dessin });
     } catch (e) {
       setErreur(e);
     } finally {
@@ -108,6 +112,12 @@ export function ChoixCadreLieu({ lieuId, gabarit, onChoisir, chargerDessin = fal
                 <span className="block text-xs text-ink-muted">
                   {lecture === r ? "Ouverture…" : `Modifié le ${new Date(c.updatedAt).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}`}
                 </span>
+                {/* Le même cadre repris ailleurs ne revient pas dans la liste (retour du 21/12/2026) : on le dit ici */}
+                {c.copies ? (
+                  <span className="block text-xs text-ink-muted">
+                    + {c.copies} copie{c.copies > 1 ? "s" : ""} identique{c.copies > 1 ? "s" : ""}
+                  </span>
+                ) : null}
               </button>
             </li>
           );

@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef } from "react";
 import { CUSTOM_PROPS, EXPORT_MULTIPLIER } from "../types";
 import { buildBlobMap, fixBlobUrls, fetchWithTimeout } from "../canvas/canvasUtils";
+import { dessinSerialise } from "../canvas/canvasHistory";
 import { toast } from "../../Toast";
 import { apiUrl, envoyerImageStudio } from "@/studio/lib/api";
 
@@ -16,6 +17,8 @@ export interface FrameSavePayload {
   imageDataUrl: string;
   thumbnailDataUrl: string;
   canvasState: string;
+  /** Régie : le dessin est resté tel qu'ouvert (ou tel qu'au dernier enregistrement), rien n'a été retouché */
+  inchange?: boolean;
 }
 
 export interface UseCanvasExportParams {
@@ -631,6 +634,13 @@ export function useCanvasExport({
     try {
       canvas.discardActiveObject();
 
+      // Régie : le dessin a-t-il été retouché depuis son ouverture (ou le dernier enregistrement) ? Lu ici, avant
+      // que l'export ne masque des calques. Sans dessin ouvert (modèle vierge, catalogue), il est nouveau.
+      let dessinActuel: string | null = null;
+      try { dessinActuel = dessinSerialise(canvas); } catch { /* sans réponse : traité comme retouché */ }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const inchange = dessinActuel !== null && (canvas as any)._dessinOuvert === dessinActuel;
+
       // Capture canvas JSON BEFORE any visibility mutation so reload matches
       // the design state exactly. Strip BLEED_PX from positions so the saved
       // JSON lives in design-area coordinates (restoreCanvasState re-adds BLEED_PX).
@@ -932,6 +942,7 @@ export function useCanvasExport({
         imageDataUrl: finalDataUrl,
         thumbnailDataUrl: thumbDataUrl,
         canvasState: canvasJson,
+        inchange,
       };
 
       // Sauvegarde déléguée (éditeur public) : on court-circuite les routes
@@ -939,6 +950,9 @@ export function useCanvasExport({
       if (saveHandler) {
         try {
           const result = await saveHandler(savePayload);
+          // Régie : le dessin enregistré devient la référence des enregistrements suivants
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          if (dessinActuel !== null) (canvas as any)._dessinOuvert = dessinActuel;
           toast(frameId ? "Mise à jour avec succès !" : "Enregistré avec succès !", "success");
           onSaved(result?.id);
         } catch (err) {

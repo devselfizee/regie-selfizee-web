@@ -1057,6 +1057,8 @@ export interface CadreEvenement {
   gabaritStudioId: string | null;
   nbPoses: number;
   vignette: string | null;
+  /** Identifiant du dessin : le même pour un cadre et ses copies non retouchées */
+  dessin?: string;
   updatedAt: string;
 }
 
