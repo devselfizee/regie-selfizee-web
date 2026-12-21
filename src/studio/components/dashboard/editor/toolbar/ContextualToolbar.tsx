@@ -26,6 +26,8 @@ interface ContextualToolbarProps {
   showSelectionPopup: (...args: any[]) => void;
   applyFade: (...args: any[]) => void;
   alignObjects: (dir: any) => void;
+  /** Centre l'élément (ou la sélection) dans la page, sur un axe */
+  centrerDansLaPage: (axe: "h" | "v") => void;
   addShootZone: () => void;
   enterGroupEditing: (group: any) => void;
   /** These remain local state in FrameEditor since they don't belong to the editor store */
@@ -50,6 +52,7 @@ function ContextualToolbarComponent(props: ContextualToolbarProps) {
     startSelectArea, showSelectionPopup,
     applyFade,
     alignObjects,
+    centrerDansLaPage,
     addShootZone,
     enterGroupEditing,
     effectsPos, setEffectsPos,
@@ -374,6 +377,17 @@ function ContextualToolbarComponent(props: ContextualToolbarProps) {
           )}
 
         </div>
+          {/* ── Centrer dans la page (demande du 21/12/2026) : tout élément, toute sélection, sauf verrouillé ── */}
+          {!selectedObj.lockMovementX && (
+            <div className="flex items-center gap-0.5 px-3 flex-shrink-0 border-l border-gray-100">
+              <CtxBtn title="Centrer horizontalement dans la page" onClick={() => centrerDansLaPage("h")}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v4m0 10v4M6 7h12v10H6z" />
+              </CtxBtn>
+              <CtxBtn title="Centrer verticalement dans la page" onClick={() => centrerDansLaPage("v")}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12h4m10 0h4M7 6h10v12H7z" />
+              </CtxBtn>
+            </div>
+          )}
           {/* ── Stroke color/gradient panel (shared by shapes + shoots) ── */}
           <StrokePanel updateObj={updateObj} />
           {/* ── Common tools: Flip + Opacity (fixed right) ── */}

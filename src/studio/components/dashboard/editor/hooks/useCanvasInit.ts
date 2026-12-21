@@ -633,7 +633,7 @@ export function useCanvasInit(params: any) {
       canvas.on("object:moving", removeHoverHighlight);
 
       // ── Alignment snapping ──
-      setupAlignmentSnapping(canvas, BLEED_PX, canvasWidth, canvasHeight, fabric, displayScaleRef);
+      setupAlignmentSnapping(canvas, BLEED_PX, canvasWidth, canvasHeight, fabric, displayScaleRef, format.decoupes);
 
       // ── Auto-save key ──
       const autoSaveKey = `selfizee_canvas_${eventId}_${format.id}_${gabarit.id}`;

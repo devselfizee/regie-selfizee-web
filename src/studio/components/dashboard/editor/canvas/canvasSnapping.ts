@@ -3,6 +3,7 @@
 
 import { useEditorStore } from "../store/editorStore";
 import { poserEtiquette } from "./canvasSetup";
+import { partiesDeLaPage } from "./partiesDeLaPage";
 
 /**
  * Unified snap-to-guide system — nearest-wins per axis, zoom-aware, with hysteresis.
@@ -51,6 +52,8 @@ export function setupAlignmentSnapping(
   canvasHeight: number,
   fabric: any,
   displayScaleRef?: { current: number },
+  /** Traits de découpe du format (bandelette + carte souvenir) : le centre de chaque partie aimante aussi */
+  decoupes?: { axe: "x" | "y"; pos: number }[],
 ) {
   const guidelines: any[] = [];
   let snappedX: number | null = null; // hysteresis: current snapped X centre (canvas px)
@@ -73,6 +76,8 @@ export function setupAlignmentSnapping(
   const cB  = BLEED_PX + canvasHeight;
   const cCx = BLEED_PX + canvasWidth  / 2;
   const cCy = BLEED_PX + canvasHeight / 2;
+  // Parties de la page séparées par un trait de découpe (la bande, la carte souvenir) ; une seule sans découpe
+  const parties = partiesDeLaPage(decoupes, BLEED_PX, canvasWidth, canvasHeight);
 
   // ─────────────────── helpers ───────────────────
 
@@ -151,6 +156,12 @@ export function setupAlignmentSnapping(
     if (!target) return;
 
     const scale = displayScaleRef?.current ?? 1;
+
+    // Position réelle de l'objet : Fabric garde ses coins en cache et ne les recalcule (setCoords) qu'APRÈS cet
+    // événement. Sans cet appel, getBoundingRect() rendait la position de l'image précédente : l'aimantation était
+    // calculée avec un temps de retard, l'objet restait décalé du dernier mouvement de la souris alors que la ligne
+    // de centrage s'affichait (retour du 21/12/2026 : « la ligne ne doit apparaître que quand on est vraiment centré »).
+    target.setCoords();
 
     // ── Feature 5: drag threshold — suppress snapping until pointer has moved enough ──
     if (dragState && !dragState.thresholdPassed) {
@@ -237,6 +248,14 @@ export function setupAlignmentSnapping(
     tryX(cR  - tR,  [{ x1: cR,  y1: cT, x2: cR,  y2: cB }]);
     tryY(cT  - tT,  [{ x1: cL,  y1: cT, x2: cR,  y2: cT }]);
     tryY(cB  - tB,  [{ x1: cL,  y1: cB, x2: cR,  y2: cB }]);
+    // Format découpé : le centre de chaque partie (la bande, la carte souvenir), ligne tracée sur cette partie
+    if (parties.length > 1) {
+      parties.forEach((p) => {
+        const pCx = (p.x1 + p.x2) / 2, pCy = (p.y1 + p.y2) / 2;
+        tryX(pCx - tCx, [{ x1: pCx, y1: p.y1, x2: pCx, y2: p.y2 }]);
+        tryY(pCy - tCy, [{ x1: p.x1, y1: pCy, x2: p.x2, y2: pCy }]);
+      });
+    }
 
     // Collect bounding rects of all candidate objects
     interface ObjRect {
@@ -428,9 +447,14 @@ export function setupAlignmentSnapping(
     target.setCoords();
 
     // ── Render guides (feature 1: skips redraw if unchanged) ──
+    // Une ligne ne s'affiche que si l'objet est vraiment arrivé sur son repère (mesuré après le déplacement) :
+    // jamais pour un objet resté à côté (axe verrouillé, déplacement contraint…)
+    const nb = target.getBoundingRect();
+    const surX = bestDX !== null && Math.abs(nb.left - (tL + bestDX)) < 0.5;
+    const surY = bestDY !== null && Math.abs(nb.top  - (tT + bestDY)) < 0.5;
     const allGuides: GuideSpec[] = [
-      ...(bestDX !== null ? bestDXGuides : []),
-      ...(bestDY !== null ? bestDYGuides : []),
+      ...(surX ? bestDXGuides : []),
+      ...(surY ? bestDYGuides : []),
     ];
     renderGuides(allGuides);
 
