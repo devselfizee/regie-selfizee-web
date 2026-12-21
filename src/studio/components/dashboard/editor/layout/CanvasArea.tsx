@@ -20,6 +20,8 @@ interface CanvasAreaProps {
   sendToBack: () => void;
   toggleLock: () => void;
   deleteSelected: () => void;
+  /** Centre l'élément sélectionné dans la page, sur un axe */
+  centrerDansLaPage: (axe: "h" | "v") => void;
   /** Current type — drives whether the ruler reads EXPORT_TARGET_LONG_EDGE
    *  (cadres: mm → 1844px long edge) or the format's native pixel dimensions. */
   typeSlug?: string;
@@ -37,7 +39,7 @@ const tiretsDecoupe = (sens: "bottom" | "right") => `repeating-linear-gradient(t
 function CanvasAreaComponent(props: CanvasAreaProps) {
   const {
     removingBg,
-    duplicateSelected, bringForward, sendBackward, bringToFront, sendToBack, toggleLock, deleteSelected,
+    duplicateSelected, bringForward, sendBackward, bringToFront, sendToBack, toggleLock, deleteSelected, centrerDansLaPage,
     typeSlug, formatWidth, formatHeight, decoupes,
   } = props;
 
@@ -235,7 +237,9 @@ function CanvasAreaComponent(props: CanvasAreaProps) {
       {contextMenu && selectedObj && (
         <>
           <div className="fixed inset-0 z-[9998]" onClick={() => setContextMenu(null)} onContextMenu={(e) => { e.preventDefault(); setContextMenu(null); }} />
-          <div className="fixed z-[9999] bg-white rounded-xl shadow-xl border border-gray-200 py-1.5 w-[180px] animate-[fadeScale_0.1s_ease-out]" style={{ top: contextMenu.y, left: contextMenu.x }}
+          {/* Gardé dans la fenêtre : le menu s'est allongé, un clic droit en bas ou à droite de l'écran en cachait la fin */}
+          <div className="fixed z-[9999] bg-white rounded-xl shadow-xl border border-gray-200 py-1.5 w-[200px] animate-[fadeScale_0.1s_ease-out]"
+            style={{ top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 350)), left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 208)) }}
             onClick={() => setContextMenu(null)}>
             <style>{`@keyframes fadeScale { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }`}</style>
             <button onClick={duplicateSelected} className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2">
@@ -258,6 +262,21 @@ function CanvasAreaComponent(props: CanvasAreaProps) {
               <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 13l-7 7-7-7M19 5l-7 7-7-7" /></svg>
               Mettre à l&apos;arrière-plan
             </button>
+            {/* Centrer dans la page (demande du 21/12/2026) : les mêmes actions que les deux icônes de la barre du haut,
+                ici en toutes lettres. Pas sur un élément verrouillé, qui ne se déplace pas. */}
+            {!selectedObj.lockMovementX && (
+              <>
+                <div className="border-t border-gray-100 my-1" />
+                <button onClick={() => centrerDansLaPage("h")} className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2">
+                  <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v4m0 10v4M6 7h12v10H6z" /></svg>
+                  Centrer horizontalement
+                </button>
+                <button onClick={() => centrerDansLaPage("v")} className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2">
+                  <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12h4m10 0h4M7 6h10v12H7z" /></svg>
+                  Centrer verticalement
+                </button>
+              </>
+            )}
             <div className="border-t border-gray-100 my-1" />
             <button onClick={toggleLock} className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2">
               <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" /></svg>

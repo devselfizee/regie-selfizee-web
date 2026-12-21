@@ -704,7 +704,7 @@ export default function FrameEditor({ eventId, catalogMode, format, gabarit, onS
           removingBg={removingBg}
           duplicateSelected={duplicateSelected} bringForward={bringForward} sendBackward={sendBackward}
           bringToFront={bringToFront} sendToBack={sendToBack}
-          toggleLock={toggleLock} deleteSelected={deleteSelected}
+          toggleLock={toggleLock} deleteSelected={deleteSelected} centrerDansLaPage={centrerDansLaPage}
           typeSlug={effectiveTypeSlug}
           formatWidth={format.widthPx}
           formatHeight={format.heightPx}
