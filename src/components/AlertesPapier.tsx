@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { dateHeure, depuis, nombre } from "@/lib/format";
+import { estCompteClient } from "@/lib/auth";
 import { useDroits } from "@/lib/perms";
 import { parcBorne, useSupervision } from "./Supervision";
 
 // Alertes papier sur le tableau de bord (demande du 21/12/2026) : dès qu'une borne passe dans le rouge de l'État papier
 // (moins de 100 tirages, voir tonPapier), elle s'affiche en haut de l'accueil. Rien quand tout va bien.
+// Jamais sur la Régie des clients, ni connecté à la place d'un client (retour du 22/12) : c'est une alerte pour Selfizee.
 
 const SEUIL_ROUGE = 100;
 const SEUIL_CRITIQUE = 50;
@@ -16,7 +18,7 @@ const AFFICHEES = 8;
 export function AlertesPapier({ parc, lieuId }: { parc?: string; lieuId?: string }) {
   const a = useDroits();
   // Données du Monitoring live (GET /supervision, droit supervision.view) : pas d'encart sans ce droit
-  if (!a("supervision.view")) return null;
+  if (estCompteClient() || !a("supervision.view")) return null;
   return <Encart parc={parc} lieuId={lieuId} lienPapier={a("pages.papier.view")} />;
 }
 
