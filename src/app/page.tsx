@@ -197,7 +197,16 @@ function Contenu({
         {unJour ? (
           <ParHeure heures={data.parHeure} ht={ht} />
         ) : (
-          <GraphiqueCA du={data.periode.du} au={data.periode.au} granularite={data.granularite} serie={data.serie} serieN1={data.serieN1} ht={ht} />
+          <GraphiqueCA
+            du={data.periode.du}
+            au={data.periode.au}
+            granularite={data.granularite}
+            serie={data.serie}
+            serieN1={data.serieN1}
+            offertes={data.privatisationsOffertes}
+            offertesAvecLieu
+            ht={ht}
+          />
         )}
       </Section>
 
