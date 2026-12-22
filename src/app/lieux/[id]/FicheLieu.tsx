@@ -416,6 +416,7 @@ function Statistiques({ s: brut, lieuId, l, ht, requete, voirVentes }: { s: Stat
           serie={s.serie}
           reperes={[...s.interventions.map((i) => ({ jour: i.jour, libelle: `Intervention ${i.borne} : ${i.motif}`, court: "SAV" })), ...reperesCalendrier]}
           bandes={sup.bandes}
+          offertes={s.privatisationsOffertes}
           infosJour={sup.infosJour}
         />
       </Bloc>

@@ -157,6 +157,18 @@ export interface PointSerie {
   privatisationTtcCents?: number;
   privatisationHtCents?: number;
   nbPrivatisations?: number;
+  /** Dont offertes (0 €) : dessinées en bande sur la courbe, pas en barre */
+  nbPrivatisationsOffertes?: number;
+}
+
+/** Privatisation offerte qui touche la période affichée, de son début à sa fin */
+export interface PrivatisationOfferte {
+  id: number;
+  lieuId: number;
+  lieu: string;
+  libelle: string;
+  du: string;
+  au: string;
 }
 
 export interface Privatisation {
@@ -203,6 +215,7 @@ export interface StatsGlobales {
   kpis: Comparaisons;
   serie: PointSerie[];
   serieN1: PointSerie[];
+  privatisationsOffertes?: PrivatisationOfferte[];
   classement: {
     lieuId: number;
     enseigne: string;
@@ -260,6 +273,7 @@ export interface StatsLieu {
   interventions: { jour: string; motif: string; borne: string }[];
   kpis: Comparaisons;
   serie: PointSerie[];
+  privatisationsOffertes?: PrivatisationOfferte[];
   heatmap: { jourSemaine: number; heure: number; nbVentes: number; caTtcCents: number }[];
   joursSemaine: { jourSemaine: number; caTtcCents: number; nbVentes: number; joursAvecVente: number; caMoyenCents: number }[];
   meilleuresDates: { jour: string; caTtcCents: number; nbVentes: number }[];
