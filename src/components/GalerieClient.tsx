@@ -68,8 +68,8 @@ function Bloc({ sorte, id }: { sorte: Sorte; id: number }) {
         {g && (!g.active ? <Badge ton="crit">Désactivée</Badge> : !g.ouverte ? <Badge ton="warn">Date de fin passée</Badge> : <Badge ton="ok">Active</Badge>)}
       </div>
       <p className="text-sm text-ink-2">
-        Toutes les photos et vidéos de l&apos;événement, payées ou non, sur galerie.selfizee.fr. Le lien ouvre la galerie directement ; le code
-        sert à qui tape l&apos;adresse.
+        Toutes les photos et vidéos de l&apos;événement, payées ou non, sur {g ? new URL(g.lien).host : "une page publique"}. Le lien ouvre la
+        galerie directement ; le code sert à qui tape l&apos;adresse.
       </p>
 
       {lecture.isPending ? (
