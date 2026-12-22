@@ -1,5 +1,6 @@
 import { jeton } from "./auth";
 import { enTetesComme } from "./commeCompte";
+import { MESSAGE_INJOIGNABLE } from "./erreurReseau";
 
 // Client de l'API Régie. Le jeton Keycloak est ajouté à chaque appel.
 // "/api" est ajouté s'il manque : NEXT_PUBLIC_API_URL peut être l'URL du domaine seule.
@@ -7,16 +8,28 @@ export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:300
   .replace(/\/+$/, "")
   .replace(/(?<!\/api)$/, "/api");
 
+// Sans réponse du serveur (status 0) ou réponse du proxy sans message (502 à 504) : MESSAGE_INJOIGNABLE
 export class ErreurApi extends Error {
   constructor(public status: number, public corps: { error?: string; message?: string; email?: string; champs?: { chemin: string; message: string }[] }) {
-    super(corps.message ?? corps.error ?? `Erreur ${status}`);
+    super(corps.message ?? corps.error ?? (status === 0 || (status >= 502 && status <= 504) ? MESSAGE_INJOIGNABLE : `Erreur ${status}`));
+  }
+}
+
+/** fetch vers l'API : sans réponse du serveur, une ErreurApi au message clair plutôt que « Failed to fetch ». */
+async function appeler(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (e) {
+    // Requête annulée exprès (page quittée, filtre changé) : laissée telle quelle
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ErreurApi(0, { error: "SERVEUR_INJOIGNABLE", message: MESSAGE_INJOIGNABLE });
   }
 }
 
 export async function api<T>(chemin: string, options: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...init } = options;
   const t = await jeton();
-  const res = await fetch(`${API_URL}${chemin}`, {
+  const res = await appeler(`${API_URL}${chemin}`, {
     ...init,
     headers: {
       ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
@@ -36,7 +49,7 @@ export async function api<T>(chemin: string, options: RequestInit & { json?: unk
 /** Télécharge un fichier de l'API (export CSV) avec le jeton : un simple lien ne l'enverrait pas. */
 export async function telecharger(chemin: string) {
   const t = await jeton();
-  const res = await fetch(`${API_URL}${chemin}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...enTetesComme() } });
+  const res = await appeler(`${API_URL}${chemin}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...enTetesComme() } });
   if (!res.ok) throw new ErreurApi(res.status, await res.json().catch(() => ({})));
   const nom = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "export.csv";
   const url = URL.createObjectURL(await res.blob());
@@ -1381,7 +1394,7 @@ export interface MediaDetail extends MediaResume {
  */
 export async function fichierProtege(chemin: string): Promise<string> {
   const t = await jeton();
-  const res = await fetch(`${API_URL}${chemin}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...enTetesComme() } });
+  const res = await appeler(`${API_URL}${chemin}`, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...enTetesComme() } });
   if (!res.ok) throw new ErreurApi(res.status, await res.json().catch(() => ({})));
   return URL.createObjectURL(await res.blob());
 }

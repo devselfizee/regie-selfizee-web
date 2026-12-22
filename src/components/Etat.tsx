@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
+import { estErreurReseau, MESSAGE_INJOIGNABLE } from "@/lib/erreurReseau";
 
 export function Chargement({ texte = "Chargement…" }: { texte?: string }) {
   return <p className="py-10 text-center text-sm text-ink-muted">{texte}</p>;
 }
 
 export function Erreur({ erreur }: { erreur: unknown }) {
-  const message = erreur instanceof Error ? erreur.message : String(erreur);
+  const brut = erreur instanceof Error ? erreur.message : String(erreur);
+  // Requête sans réponse hors du client de l'API (fichier statique…) : même message clair
+  const message = estErreurReseau(brut) ? MESSAGE_INJOIGNABLE : brut;
   return (
     <div role="alert" className="rounded-md bg-crit-bg px-4 py-3 text-sm text-crit-ink">
       <strong>Erreur :</strong> {message}
-      {message.includes("fetch") && " — l'API est-elle démarrée (npm run dev dans api/) ?"}
     </div>
   );
 }
