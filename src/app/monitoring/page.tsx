@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { estCompteClient } from "@/lib/auth";
 import type { EtatAppareil } from "@/components/ConnexionMqtt";
 import { dateHeure, depuis, euros, nombre, prochainement } from "@/lib/format";
 import { PageGuard, usePerm } from "@/lib/perms";
@@ -86,6 +87,8 @@ function Monitoring() {
   const bornes = data.bornes.filter((b) => (b.lieu || b.enLigne) && (!parc || parcBorne(b) === parc));
   // Le lieu ouvre plus tard dans la journée d'exploitation (jusqu'à 6 h demain) : la borne doit être allumée ce jour
   const finJournee = new Date(data.debutJournee).getTime() + 86_400_000;
+  // Régie des clients, une seule borne (retour du 22/12) : directement sa fiche, sans les blocs ni le tableau
+  if (estCompteClient() && bornes.length === 1) return <UneBorne b={bornes[0]} maintenant={data.maintenant} enCours={isFetching} finJournee={finJournee} />;
   const ouvreCeJour = (b: BorneSupervisee) => b.lieuOuvert || (!!b.prochaineOuverture && new Date(b.prochaineOuverture).getTime() < finJournee);
   // Cinq blocs (retour de Sébastien, 04/11/2026)
   const manquantes = bornes.filter((b) => !b.enLigne && b.lieuOuvert);
@@ -153,6 +156,41 @@ function Monitoring() {
   );
 }
 
+/** Une seule borne (client) : son état, les chiffres de la journée et le détail par élément, sans clic */
+function UneBorne({ b, maintenant, enCours, finJournee }: { b: BorneSupervisee; maintenant: string; enCours: boolean; finJournee: number }) {
+  return (
+    <>
+      <EnTete titre="Monitoring live" sousTitre={`Votre borne · mis à jour ${dateHeure(maintenant)}${enCours ? " · actualisation…" : ""} · toutes les 30 s`} />
+      <div className="carte mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <div className="text-lg font-semibold">{b.lieu ? <Link href={`/lieux/${b.lieu.id}`} className="hover:underline">{b.lieu.enseigne}</Link> : b.identifiant}</div>
+          <div className="text-sm text-ink-2">
+            Borne {b.identifiant} · {b.gamme}
+            {b.lieu && (b.lieuOuvert ? " · lieu ouvert" : b.prochaineOuverture ? ` · lieu fermé, ouvre ${prochainement(b.prochaineOuverture)}` : " · lieu fermé")}
+          </div>
+        </div>
+        <BadgeEtat b={b} finJournee={finJournee} />
+      </div>
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Chiffre libelle="CA de la journée" valeur={euros(b.journee.caTtcCents)} detail="TTC" />
+        <Chiffre libelle="Commandes de la journée" valeur={nombre(b.journee.ventes)} detail="ventes payées" />
+        <Chiffre libelle="Tirages restants" valeur={b.papier ? nombre(b.papier.restant) : "—"} detail={b.papier ? `relevé ${depuis(b.papier.le)}` : "jamais remonté"} ton={tonPapier(b.papier?.restant)} />
+        <Chiffre libelle="Dernier signal" valeur={depuis(b.dernierPing)} detail={b.enLigne ? "borne en ligne" : "borne hors ligne"} ton={b.enLigne ? "text-good" : ""} />
+      </div>
+      <DetailBorne b={b} client />
+    </>
+  );
+}
+
+/** État de la borne ; éteinte mais son lieu ouvre plus tard dans la journée : pas encore allumée */
+function BadgeEtat({ b, finJournee }: { b: BorneSupervisee; finJournee: number }) {
+  return b.etat === "eteinte" && b.prochaineOuverture && new Date(b.prochaineOuverture).getTime() < finJournee ? (
+    <Badge ton="warn">Pas encore allumée</Badge>
+  ) : (
+    <Badge ton={ETATS[b.etat].ton}>{ETATS[b.etat].libelle}</Badge>
+  );
+}
+
 function Chiffre({ libelle, valeur, detail, ton = "" }: { libelle: string; valeur: string; detail: string; ton?: string }) {
   return (
     <div className="carte p-4">
@@ -194,11 +232,7 @@ function Tableau({ bornes, onDetail, finJournee, mqtt }: { bornes: BorneSupervis
                 <span className="block text-xs text-ink-2">{b.identifiant} · {b.gamme}</span>
               </td>
               <td className="py-2 pr-3">
-                {b.etat === "eteinte" && b.prochaineOuverture && new Date(b.prochaineOuverture).getTime() < finJournee ? (
-                  <Badge ton="warn">Pas encore allumée</Badge>
-                ) : (
-                  <Badge ton={ETATS[b.etat].ton}>{ETATS[b.etat].libelle}</Badge>
-                )}
+                <BadgeEtat b={b} finJournee={finJournee} />
                 {b.erreurs.length > 0 && (
                   <span className="block text-xs text-bad" title={b.enLigne ? undefined : "Au dernier signal de la borne"}>
                     {b.erreurs.map((e) => libelleErreurBorne(e.code)).join(" · ")}
@@ -243,7 +277,7 @@ function Tableau({ bornes, onDetail, finJournee, mqtt }: { bornes: BorneSupervis
 }
 
 /** Le détail d'une borne, en cartes comme le monitoring des bornes : imprimante, terminal, appareil, réseau, soirée, machine */
-function DetailBorne({ b }: { b: BorneSupervisee }) {
+function DetailBorne({ b, client = false }: { b: BorneSupervisee; client?: boolean }) {
   const erreurs = (composant: string, prefixe: string) => b.erreurs.filter((e) => e.composant === composant || e.code.startsWith(prefixe));
   const carte = (titre: string, ok: boolean | null, valeur: string, lignes: (string | null | false)[], errs: BorneSupervisee["erreurs"] = []) => (
     <div className="rounded-md bg-surface-2 p-3 text-sm">
@@ -281,10 +315,11 @@ function DetailBorne({ b }: { b: BorneSupervisee }) {
         ])}
         {carte("Machine", null, b.logicielVersion ? `Version ${b.logicielVersion}` : "—", [], erreurs("logiciel", "SW_").concat(erreurs("ecran", "ALIM_")))}
       </div>
-      <p className="text-xs text-ink-muted">
+      {/* Note pour l'équipe, pas pour un client */}
+      {!client && <p className="text-xs text-ink-muted">
         La borne n&apos;envoie pas encore le modèle d&apos;imprimante et d&apos;appareil photo, le type de réseau et sa latence, ni l&apos;alimentation et le processeur : à demander à
         l&apos;équipe des bornes pour compléter ces cartes.
-      </p>
+      </p>}
     </div>
   );
 }
