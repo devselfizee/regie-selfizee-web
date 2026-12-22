@@ -10,6 +10,7 @@ import { FlecheModale, useGlissement } from "@/components/NavigationModale";
 import { usePerm } from "@/lib/perms";
 import { dateHeure, euros, GRATUITES, libelleMoyen, nombre } from "@/lib/format";
 import { GalerieBooth, libelleCreneauBooth } from "@/components/GalerieBooth";
+import { GalerieClient } from "@/components/GalerieClient";
 
 // Galerie des médias reçus de PikCloud pour un lieu (onglet Galerie de la fiche lieu) : les photos et vidéos
 // des séances, par événement. Les vignettes arrivent avec la liste ; le fichier en taille réelle est lu avec
@@ -126,6 +127,13 @@ export function GalerieMedias({ lieuId, evenementId }: { lieuId: number; eveneme
           )}
           {relancer.error && <Erreur erreur={relancer.error} />}
         </p>
+      )}
+
+      {/* Galerie client (galerie.selfizee.fr) de l'événement choisi : Régie ou créneau booth */}
+      {creneauBooth ? (
+        <GalerieClient key={`booth:${creneauBooth.id}`} sorte="booth" id={creneauBooth.id} />
+      ) : (
+        !estBooth && /^\d+$/.test(evenement) && <GalerieClient key={evenement} sorte="evenement" id={Number(evenement)} />
       )}
 
       <div className="flex flex-wrap items-end justify-end gap-3">

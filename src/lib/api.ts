@@ -1311,6 +1311,29 @@ export interface ResumeMedias {
   booth?: CreneauBoothGalerie[];
 }
 
+/**
+ * Galerie client d'un événement (galerie.selfizee.fr, API : docs/galerie-client.md) : lien et code d'accès à envoyer
+ * au client, réglages, fréquentation et derniers envois par e-mail.
+ */
+export interface GalerieClientVue {
+  lien: string;
+  /** Code d'accès affiché (K7PX-2M9Q) */
+  code: string;
+  active: boolean;
+  /** Ouverte aux visiteurs : active et date de fin pas passée */
+  ouverte: boolean;
+  /** Dernier jour (AAAA-MM-JJ, inclus) ; null : tant que les photos sont conservées */
+  finLe: string | null;
+  visites: number;
+  telechargements: number;
+  derniereVisite: string | null;
+  creeLe: string;
+  /** Objet et message proposé du mail de partage */
+  sujet: string;
+  messageParDefaut: string;
+  envois: { id: number; destinataires: string[]; envoyeLe: string; erreur: string | null; par: string | null }[];
+}
+
 /** Créneau booth du lieu dans la galerie (jours « AAAA-MM-JJ », heures « HH:mm » de Paris) */
 export interface CreneauBoothGalerie {
   id: number;
