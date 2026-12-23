@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { getCheckerCanvas, makeFreedrawCursor } from "../canvas/canvasUtils";
 import { useEditorStore } from "../store/editorStore";
 import { aDesMiniatures, ajouterPhotoAuGabarit, autoriserAjout } from "@/studio/regie/photosDuCadre";
+import { attendrePolice, suivreSonTexte } from "@/studio/regie/largeurTexte";
 import {
   type PenPoint,
   type PenToolState,
@@ -88,7 +89,11 @@ export function useShapeFactory({
           }
         }
       }
+      // Régie (regie/largeurTexte) : la zone épouse son texte au lieu de prendre 60 % de la page
+      await attendrePolice(fabric, String(baseProps.fontFamily), baseProps.fontWeight, baseProps.fontSize);
+      if (fabricRef.current !== canvas) return;
       const t = new fabric.Textbox(text, baseProps);
+      suivreSonTexte(t);
       canvas.add(t);
       canvas.setActiveObject(t);
       canvas.requestRenderAll();

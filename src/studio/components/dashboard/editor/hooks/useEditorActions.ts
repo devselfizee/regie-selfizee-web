@@ -12,6 +12,7 @@ import {
   createInitialPenState,
 } from "../tools/PenTool";
 import { resolveHistoryEntry } from "../canvas/canvasHistory";
+import { ajusterAuTexte } from "@/studio/regie/largeurTexte";
 
 // Module-level cached fabric import to prevent races in async handlers
 let _fabricModPromise: Promise<any> | null = null;
@@ -566,6 +567,8 @@ export function useEditorActions(params: any) {
         obj.setCoords();
       }
     }
+    // Régie (regie/largeurTexte) : taille, police ou espacement changés, la zone du texte se resserre autour de lui
+    if (["fontSize", "fontFamily", "fontWeight", "fontStyle", "charSpacing"].some((k) => k in props)) ajusterAuTexte(obj);
 
     // Only fire object:modified if we actually applied something —
     // avoid creating a no-op history entry

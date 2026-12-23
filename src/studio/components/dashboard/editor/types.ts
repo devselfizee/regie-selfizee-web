@@ -76,6 +76,8 @@ export const CUSTOM_PROPS = [
   "_isShootZone", "_shootLocked", "_shootBorderRadius", "_shootIndex",
   // Régie : copie d'une zone photo (miniature) et zones remplies par la borne (QR, code, date…)
   "_shootCopie", "_zoneBorne", "_rotationPhoto",
+  // Régie (regie/largeurTexte) : la zone d'un texte suit son contenu (true) ou garde la largeur choisie (false)
+  "_largeurAuto",
   "_isShootLabel", "_isTextGuide", "_isGradientBg", "_isSolidBg",
   "_isBgImage", "_isDesignAreaBg", "_locked", "_customName", "_dashStyle", "_borderStyle", "_fadeDir", "_fadeSize",
   "_fadeOpacity", "_fadeOffset", "_individualCorners", "_radiusTL",
