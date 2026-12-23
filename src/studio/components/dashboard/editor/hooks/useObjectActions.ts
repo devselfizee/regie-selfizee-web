@@ -8,6 +8,7 @@ import { partieDuPoint, partiesDeLaPage } from "../canvas/partiesDeLaPage";
 import type { Decoupe } from "@/studio/lib/gabarits";
 import { useEditorStore } from "../store/editorStore";
 import { apresAjoutDePhotos, autoriserAjout, autoriserSuppression, avecLeurPaire, photosAjouteesPar } from "@/studio/regie/photosDuCadre";
+import { ajusterAuTexte } from "@/studio/regie/largeurTexte";
 
 /**
  * Copier un élément du studio remplace aussi le contenu du presse-papiers du système.
@@ -303,6 +304,8 @@ export function useObjectActions({
     if (!objs?.length) return;
     objs.forEach((obj: any) => {
       obj.set(styleClipboardRef.current as any);
+      // Régie (regie/largeurTexte) : la zone d'un texte suit sa nouvelle taille de police
+      ajusterAuTexte(obj);
       obj.setCoords();
     });
     canvas.requestRenderAll();

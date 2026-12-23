@@ -5,6 +5,7 @@ import { FontPickerInline } from "../panels/FontPickerInline";
 import { loadGoogleFont, getCustomFonts, loadCustomFontFace } from "../panels/fonts";
 import { GRADIENT_PRESETS } from "../panels/PanelFonds";
 import { useEditorStore } from "../store/editorStore";
+import { ajusterAuTexte } from "@/studio/regie/largeurTexte";
 
 /* Text contextual toolbar — extracted from FrameEditor */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -473,6 +474,7 @@ function TextToolbarComponent({ updateObj, applyGradientBg, addText, effectsPos,
                   const text = selectedObj.text || "";
                   const capitalized = text.replace(/\b\w/g, (c: string) => c.toUpperCase());
                   selectedObj.set({ text: capitalized });
+                  ajusterAuTexte(selectedObj);
                   canvas.requestRenderAll();
                   canvas.fire("object:modified", { target: selectedObj, _historyLabel: "Texte modifié — casse" });
                 }}
@@ -490,6 +492,7 @@ function TextToolbarComponent({ updateObj, applyGradientBg, addText, effectsPos,
                   const text = selectedObj.text || "";
                   const isUpper = text === text.toUpperCase() && text !== text.toLowerCase();
                   selectedObj.set({ text: isUpper ? text.toLowerCase() : text.toUpperCase() });
+                  ajusterAuTexte(selectedObj);
                   canvas.requestRenderAll();
                   canvas.fire("object:modified", { target: selectedObj, _historyLabel: "Texte modifié — casse" });
                 }}

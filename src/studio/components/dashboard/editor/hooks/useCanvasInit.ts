@@ -23,6 +23,7 @@ import {
 } from "../canvas/canvasSnapping";
 import { stabilizeBlobSrc } from "../canvas/canvasUtils";
 import { apresAjoutDePhotos, autoriserAjout, coucherMiniaturesALOuverture, photosAjouteesPar, suivreTailleDesMiniatures } from "@/studio/regie/photosDuCadre";
+import { ajusterAuTexte, garderLargeurChoisie } from "@/studio/regie/largeurTexte";
 import { observeResize } from "@/studio/lib/observeResize";
 
 const RULER_SIZE = 24;
@@ -502,6 +503,12 @@ export function useCanvasInit(params: any) {
           showDimTooltip(`${w} × ${h}`, target);
         }
       });
+      // Régie (regie/largeurTexte) : la zone d'un texte suit ce qu'on y écrit, jusqu'à la largeur de la page ;
+      // réglée à la main par les poignées latérales, elle garde sa largeur
+      canvas.on("text:changed", (e: any) => {
+        if (ajusterAuTexte(e.target, canvasWidth)) updateFloatingPos(true);
+      });
+      canvas.on("object:resizing", (e: any) => garderLargeurChoisie(e.target));
       canvas.on("object:rotating", (e: any) => {
         updateFloatingPos(true);
         const target = e.target;
@@ -524,6 +531,8 @@ export function useCanvasInit(params: any) {
             target.set({ fontSize: newSize, width: newWidth, scaleX: 1, scaleY: 1 });
             target.dirty = true;
             target.initDimensions();
+            // Régie (regie/largeurTexte) : la taille de police est arrondie, la zone se recale sur son texte
+            ajusterAuTexte(target);
             target.setCoords();
             canvas.requestRenderAll();
             // Update store so toolbar reflects the new fontSize
