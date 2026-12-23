@@ -921,6 +921,8 @@ export interface ListeProspects {
 
 export interface Vente {
   id: string;
+  /** Vente refusée : famille de la cause envoyée par la borne (avenant ventes n° 5, voir lib/causesRefus) */
+  causeRefus?: string | null;
   transactionIdModule: string;
   horodatage: string;
   montantTtcCents: number;
@@ -986,6 +988,15 @@ export interface RecapVente extends Vente {
     paiements: { id: string; transactionIdModule: string; horodatage: string; statut: string; montantTtcCents: number; produitCode: string; produitLibelle: string | null; nbTirages: number; moyenPaiement: string }[];
   };
   parcours: { debut: string; fin: string; dureeS: number; issue: string; etapes: Record<string, string>; cadre: string | null; photos: number; tirages: number; evenement: string } | null;
+  /** Temps au terminal de ce paiement (ms) et cause d'un refus (demande des bornes du 23/12/2026) ; null : rien reçu */
+  terminal?: {
+    presentationMs?: number | null;
+    autorisationMs?: number | null;
+    payerVerdictMs?: number | null;
+    enregistrementMs?: number | null;
+    cause: string | null;
+    cote: "carte" | "nous" | "invite" | "autre" | null;
+  } | null;
   photoUuid: string | null;
   /** Page souvenir de la séance (QR imprimé) ; null sans média relié ou sans le droit de voir les médias */
   pageSouvenir?: string | null;

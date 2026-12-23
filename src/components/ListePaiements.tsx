@@ -5,6 +5,7 @@ import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qs, type BorneListe, type LieuListe, type Vente } from "@/lib/api";
 import { CHIFFRES_WALLET, chiffresPeutEtreWallet, dateHeure, euros, GRATUITES, nombre, OPTIONS_MOYENS } from "@/lib/format";
+import { coteCause, libelleCause } from "@/lib/causesRefus";
 import { versCents } from "@/lib/commissions";
 import { Badge, Chargement, EnTete, Erreur, Vide } from "./Etat";
 import { Modale } from "./Modale";
@@ -486,6 +487,10 @@ function TableauPaiements({ lignes, ht, onRecap, onRembourser }: { lignes: Vente
                     {!aucuneAction && <Badge ton={statut.ton}>{statut.libelle}</Badge>}
                     {v.encaissement === "INCERTAIN" && <Badge ton="warn">À rapprocher</Badge>}
                     {v.carteTest && <Badge ton="warn">Test · {v.carteTest}</Badge>}
+                    {/* Cause du refus envoyée par la borne (avenant ventes n° 5) ; technique : vente perdue de notre côté */}
+                    {v.statut === "REFUSEE" && v.causeRefus && (
+                      <Badge ton={coteCause(v.causeRefus) === "nous" ? "crit" : "neutre"}>{libelleCause(v.causeRefus)}</Badge>
+                    )}
                     {v.codesRemise?.map((code) => <Badge key={code} ton="neutre">Code {code}</Badge>)}
                     {(v.gratuite || aucuneAction) && (
                       <Badge ton="neutre">Sans action{v.gratuite ? ` — ${GRATUITES[v.gratuite] ?? v.gratuite.toLowerCase()}` : ""}</Badge>

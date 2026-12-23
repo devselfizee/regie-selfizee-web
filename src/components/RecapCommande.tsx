@@ -7,6 +7,7 @@ import { api, fichierProtege, telecharger, type RecapVente } from "@/lib/api";
 import { CHIFFRES_WALLET, chiffresPeutEtreWallet, dateHeure, euros, GRATUITES, libelleMoyen } from "@/lib/format";
 import { Badge, Chargement, Erreur } from "./Etat";
 import { Gate, usePerm } from "@/lib/perms";
+import { COTES_REFUS, libelleCause } from "@/lib/causesRefus";
 
 // Récapitulatif d'une commande (demande de Sébastien, comme boothpay) : la photo, le paiement,
 // les autres paiements de la séance, les remboursements et le parcours de l'invité.
@@ -24,6 +25,40 @@ const ETAPES: Record<string, string> = {
   cadre: "Cadre choisi", prise: "Prise", photo: "Photo prise", revelation: "Photo vue", offre: "Offre vue",
   paiement: "Paiement affiché", paiement_demande: "Paiement demandé", impression: "Imprimée",
 };
+
+const secondes = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+const enS = (ms: number | null | undefined) => (ms === null || ms === undefined ? null : `${secondes.format(ms / 1000)} s`);
+
+/** Temps de ce paiement au terminal et cause d'un refus (demande des bornes du 23/12/2026) */
+function AuTerminal({ t }: { t: NonNullable<RecapVente["terminal"]> }) {
+  // Sans l'heure de lecture de la carte : « Payer → verdict », temps de l'invité compris
+  const mesures = [
+    ["Présentation de la carte", enS(t.presentationMs)],
+    t.autorisationMs !== null && t.autorisationMs !== undefined ? ["Carte lue → verdict", enS(t.autorisationMs)] : ["Payer → verdict", enS(t.payerVerdictMs)],
+    ["Enregistrement", enS(t.enregistrementMs)],
+  ].filter((m): m is [string, string] => !!m[1]);
+  return (
+    <div className="border-t border-line pt-4 text-sm">
+      <h3 className="mb-2 text-xs font-medium text-ink-2">Au terminal de paiement</h3>
+      {t.cause && (
+        <p className={`mb-2 ${t.cote === "nous" ? "font-medium text-bad" : ""}`}>
+          Cause du refus : {libelleCause(t.cause)}
+          <span className="text-ink-muted"> · {COTES_REFUS[t.cote ?? "autre"]}</span>
+        </p>
+      )}
+      {mesures.length > 0 && (
+        <dl className="grid grid-cols-3 gap-3">
+          {mesures.map(([libelle, valeur]) => (
+            <div key={libelle}>
+              <dt className="text-xs text-ink-2">{libelle}</dt>
+              <dd className="font-semibold tabular">{valeur}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
 
 function Info({ libelle, children }: { libelle: string; children: ReactNode }) {
   return (
@@ -230,6 +265,8 @@ export function RecapCommande({ id, onRembourser }: { id: string; onRembourser?:
             </ul>
           </div>
         )}
+
+        {v.terminal && <AuTerminal t={v.terminal} />}
 
         {v.parcours && (
           <div className="border-t border-line pt-4 text-sm">

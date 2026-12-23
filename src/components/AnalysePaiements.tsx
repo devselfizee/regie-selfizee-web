@@ -8,6 +8,7 @@ import { eurosRond, jour, nombre, pct } from "@/lib/format";
 import { Chargement, EnTete, Erreur, Section } from "./Etat";
 import { FiltresPage, useFiltresPage } from "./FiltresPage";
 import { KpiCouleur } from "./KpiCouleur";
+import { COTES_REFUS, libelleCause, type CoteRefus } from "@/lib/causesRefus";
 
 // Analyses → Paiements (maquette paiements.html) : ce qui se passe entre l'appui sur « Payer » et le tirage.
 // Unité : la demande de paiement, une par séance. Chiffres calculés par l'API (/stats/paiements-analyse).
@@ -33,6 +34,19 @@ interface GroupeHoraire {
   annulations: number;
   refusBanque: number;
   demandeATirageMedianeS: number | null;
+}
+/** Temps au terminal (demande des bornes du 23/12/2026), médianes par passage */
+interface TempsTerminal {
+  passages: number;
+  presentation: { nb: number; medianeS: number | null };
+  autorisation: { nb: number; medianeS: number | null; p90S: number | null };
+  payerVerdict: { nb: number; medianeS: number | null };
+  enregistrement: { nb: number; medianeS: number | null; p90S: number | null };
+}
+interface TempsEtCauses {
+  temps: TempsTerminal;
+  refusCarte: number;
+  refusNous: number;
 }
 export interface AnalyseDesPaiements {
   periode: { du: string; au: string };
@@ -65,7 +79,7 @@ export interface AnalyseDesPaiements {
   parTranche: { debut: number; demandes: number; aboutis: number; annules: number; muets: number; refus: number; inconnus: number }[];
   avantMinuit: GroupeHoraire;
   apres2h: GroupeHoraire;
-  parBorne: {
+  parBorne: ({
     borneId: number;
     identifiant: string;
     lieu: { id: number; enseigne: string };
@@ -75,7 +89,12 @@ export interface AnalyseDesPaiements {
     muets: number;
     refusBanque: number;
     offerts: Somme;
-  }[];
+  } & TempsEtCauses)[];
+  terminal: {
+    temps: TempsTerminal;
+    causes: { liste: { cause: string; cote: CoteRefus; nb: number }[]; sansCause: number; carte: number; nous: number; invite: number; autre: number };
+  };
+  parLieu: ({ lieu: { id: number; enseigne: string }; demandes: number; aboutis: number } & TempsEtCauses)[];
 }
 
 // ─── Couleurs : une seule teinte violette, rouge réservé aux pertes (règles des maquettes) ───
@@ -174,7 +193,17 @@ function Contenu({ data }: { data: AnalyseDesPaiements }) {
           detail={`${pct(part(data.aboutis, data.demandes))} des demandes de paiement`}
           {...comparer(data.aboutis, p.aboutis)}
         />
-        <KpiCouleur teinte="bleu" icone="numerique" libelle="Carte → accepté" valeur="—" detail={`Heure de présentation de la carte : ${PAS_REMONTE}`} />
+        <KpiCouleur
+          teinte="bleu"
+          icone="numerique"
+          libelle="Carte lue → verdict"
+          valeur={duree(data.terminal.temps.autorisation.medianeS)}
+          detail={
+            data.terminal.temps.autorisation.nb
+              ? `médiane, sur ${pluriel(data.terminal.temps.autorisation.nb, "passage")} : lecture de la carte et autorisation bancaire`
+              : `Heure de lecture de la carte : ${PAS_REMONTE}`
+          }
+        />
         <KpiCouleur
           teinte="rose"
           icone="imprimante"
@@ -196,11 +225,13 @@ function Contenu({ data }: { data: AnalyseDesPaiements }) {
       <Frise />
       <Arbre data={data} />
       <Histogramme data={data} />
+      <AuTerminal data={data} />
 
       <div className="grid items-start gap-4 xl:grid-cols-[6fr_5fr]">
         <TerminalParTerminal data={data} />
         <ParHeure data={data} />
       </div>
+      <LieuParLieu data={data} />
     </div>
   );
 }
@@ -756,6 +787,127 @@ function Histogramme({ data }: { data: AnalyseDesPaiements }) {
   );
 }
 
+// ─── Au terminal : temps et causes des refus (demande des bornes du 23/12/2026) ───
+
+/** Autorisation : « Carte lue → verdict » si la borne date la carte lue, sinon « Payer → verdict » (temps de l'invité compris) */
+const autorisation = (t: TempsTerminal) =>
+  t.autorisation.nb ? duree(t.autorisation.medianeS) : t.payerVerdict.nb ? <Infobulle texte="Payer → verdict, temps de l'invité compris (heure de lecture de la carte absente)">{duree(t.payerVerdict.medianeS)}*</Infobulle> : "—";
+
+function AuTerminal({ data }: { data: AnalyseDesPaiements }) {
+  const t = data.terminal.temps;
+  const c = data.terminal.causes;
+  const refus = c.carte + c.nous + c.invite + c.autre;
+  const mesure = (libelle: string, valeur: ReactNode, detail: string) => (
+    <div className="rounded-md bg-surface-2 p-3">
+      <div className="text-xs font-medium text-ink-2">{libelle}</div>
+      <div className="text-xl font-semibold tabular">{valeur}</div>
+      <div className="text-xs text-ink-muted">{detail}</div>
+    </div>
+  );
+  return (
+    <section className="carte space-y-4 p-5">
+      <Titre
+        titre="Au terminal : temps et causes des refus"
+        sous="Médianes par passage au terminal. Envoyé par les bornes à jour avec le module de paiement en direct (Ingenico) ; l'enregistrement aussi avec Hexapay."
+      />
+      {!t.passages && !refus && !c.sansCause ? (
+        <p className="text-sm text-ink-2">Rien sur la période : {PAS_REMONTE}.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {mesure("Présentation de la carte", duree(t.presentation.medianeS), t.presentation.nb ? `temps de l'invité · ${pluriel(t.presentation.nb, "passage")}` : PAS_REMONTE)}
+            {mesure(
+              "Carte lue → verdict",
+              duree(t.autorisation.medianeS),
+              t.autorisation.nb ? `9 sur 10 en moins de ${duree(t.autorisation.p90S)} · ${pluriel(t.autorisation.nb, "passage")}` : PAS_REMONTE
+            )}
+            {mesure("Payer → verdict", duree(t.payerVerdict.medianeS), t.payerVerdict.nb ? `temps de l'invité compris · ${pluriel(t.payerVerdict.nb, "passage")}` : PAS_REMONTE)}
+            {mesure(
+              "Enregistrement",
+              duree(t.enregistrement.medianeS),
+              t.enregistrement.nb ? `9 sur 10 en moins de ${duree(t.enregistrement.p90S)} · ${pluriel(t.enregistrement.nb, "passage")}` : PAS_REMONTE
+            )}
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">
+              Causes des refus
+              {refus > 0 && (
+                <span className="font-normal text-ink-2">
+                  {" "}
+                  · {nombre(c.carte)} côté carte · <strong style={{ color: c.nous ? PERTE : undefined }}>{nombre(c.nous)} côté technique (ventes perdues par nous)</strong>
+                  {c.invite > 0 && ` · ${nombre(c.invite)} côté invité`}
+                </span>
+              )}
+            </h3>
+            {c.liste.length ? (
+              <table className="w-full max-w-2xl text-sm">
+                <tbody className="tabular">
+                  {c.liste.map((x) => (
+                    <tr key={x.cause} className="border-t border-line">
+                      <td className="py-1.5 pr-3">{libelleCause(x.cause)}</td>
+                      <td className={`py-1.5 pr-3 text-xs ${x.cote === "nous" ? "font-medium text-bad" : "text-ink-2"}`}>{COTES_REFUS[x.cote]}</td>
+                      <td className="py-1.5 pr-3 text-right font-semibold">{nombre(x.nb)}</td>
+                      <td className="py-1.5 text-right text-ink-2">{pct(part(x.nb, refus))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="text-sm text-ink-2">Aucune cause reçue sur la période.</p>
+            )}
+            {c.sansCause > 0 && (
+              <p className="mt-1 text-xs text-ink-muted">
+                {pluriel(c.sansCause, "refus")} sans cause : borne pas encore à jour, module Hexapay, ou carte sans contact du lieu.
+              </p>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function LieuParLieu({ data }: { data: AnalyseDesPaiements }) {
+  if (data.parLieu.length < 2) return null;
+  return (
+    <section className="carte space-y-3 p-5">
+      <Titre titre="Lieu par lieu" sous="Temps médians au terminal et refus, du lieu qui a le plus de demandes au moins. * : Payer → verdict, sans l'heure de lecture de la carte." />
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-ink-2">
+            <tr>
+              <th className="pb-2 pr-3 font-medium">Lieu</th>
+              <th className="pb-2 pr-3 text-right font-medium">Demandes</th>
+              <th className="pb-2 pr-3 text-right font-medium">Aboutis</th>
+              <th className="pb-2 pr-3 text-right font-medium">Présentation carte</th>
+              <th className="pb-2 pr-3 text-right font-medium">Carte lue → verdict</th>
+              <th className="pb-2 pr-3 text-right font-medium">Enregistrement</th>
+              <th className="pb-2 pr-3 text-right font-medium">Refus carte</th>
+              <th className="pb-2 text-right font-medium">Refus technique</th>
+            </tr>
+          </thead>
+          <tbody className="tabular">
+            {data.parLieu.map((l) => (
+              <tr key={l.lieu.id} className="border-t border-line">
+                <td className="py-2 pr-3">
+                  <Link href={`/lieux/${l.lieu.id}`} className="font-semibold hover:underline">{l.lieu.enseigne}</Link>
+                </td>
+                <td className="py-2 pr-3 text-right">{nombre(l.demandes)}</td>
+                <td className="py-2 pr-3 text-right">{pct(part(l.aboutis, l.demandes))}</td>
+                <td className="py-2 pr-3 text-right">{duree(l.temps.presentation.medianeS)}</td>
+                <td className="py-2 pr-3 text-right">{autorisation(l.temps)}</td>
+                <td className="py-2 pr-3 text-right">{duree(l.temps.enregistrement.medianeS)}</td>
+                <td className="py-2 pr-3 text-right">{nombre(l.refusCarte)}</td>
+                <td className="py-2 text-right font-semibold" style={{ color: l.refusNous ? PERTE : undefined }}>{nombre(l.refusNous)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 // ─── Terminal par terminal ───
 
 function TerminalParTerminal({ data }: { data: AnalyseDesPaiements }) {
@@ -763,7 +915,7 @@ function TerminalParTerminal({ data }: { data: AnalyseDesPaiements }) {
     <section className="carte space-y-3 p-5">
       <Titre
         titre="Terminal par terminal"
-        sous="En séances. Sans réponse = au moins un passage sans verdict du terminal. Autorisé non prélevé = « accepté » vu par l'invité, enregistrement jamais confirmé."
+        sous="En séances. Carte lue → verdict et enregistrement : médianes (* : Payer → verdict, sans l'heure de lecture de la carte). Refus technique = réseau du lieu ou terminal. Sans réponse = au moins un passage sans verdict du terminal. Autorisé non prélevé = « accepté » vu par l'invité, enregistrement jamais confirmé."
       />
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -773,8 +925,11 @@ function TerminalParTerminal({ data }: { data: AnalyseDesPaiements }) {
               <th className="pb-2 pr-3 text-right font-medium">Demandes</th>
               <th className="pb-2 pr-3 text-right font-medium">Aboutis</th>
               <th className="pb-2 pr-3 text-right font-medium">Demande → tirage</th>
+              <th className="pb-2 pr-3 text-right font-medium">Carte lue → verdict</th>
+              <th className="pb-2 pr-3 text-right font-medium">Enregistrement</th>
               <th className="pb-2 pr-3 text-right font-medium">Sans réponse</th>
               <th className="pb-2 pr-3 text-right font-medium">Refus banque</th>
+              <th className="pb-2 pr-3 text-right font-medium">Refus technique</th>
               <th className="pb-2 text-right font-medium">Autorisé non prélevé</th>
             </tr>
           </thead>
@@ -790,8 +945,11 @@ function TerminalParTerminal({ data }: { data: AnalyseDesPaiements }) {
                   <Infobulle texte={`${nombre(b.aboutis)} payées sur ${nombre(b.demandes)}`}>{pct(part(b.aboutis, b.demandes))}</Infobulle>
                 </td>
                 <td className="py-2 pr-3 text-right">{duree(b.demandeATirageMedianeS)}</td>
+                <td className="py-2 pr-3 text-right">{autorisation(b.temps)}</td>
+                <td className="py-2 pr-3 text-right">{duree(b.temps.enregistrement.medianeS)}</td>
                 <td className="py-2 pr-3 text-right">{nombre(b.muets)}</td>
                 <td className="py-2 pr-3 text-right">{nombre(b.refusBanque)}</td>
+                <td className="py-2 pr-3 text-right font-semibold" style={{ color: b.refusNous ? PERTE : undefined }}>{nombre(b.refusNous)}</td>
                 <td className="py-2 text-right font-semibold" style={{ color: b.offerts.nb ? PERTE : undefined }}>
                   {nombre(b.offerts.nb)}
                   {b.offerts.nb > 0 && <span className="font-normal"> · {eurosRond(b.offerts.montantCents)}</span>}
