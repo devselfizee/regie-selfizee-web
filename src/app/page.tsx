@@ -43,11 +43,31 @@ const granulariteAuto = (du: string, au: string): Granularite => {
 };
 
 
+// Regroupement choisi sur le graphique (jour, semaine, mois) : gardé quand on change la période ou le parc, et d'une
+// visite à l'autre sur ce navigateur (retour du 23/12). Sans choix : selon la durée de la période.
+const CLE_GRANULARITE = "regie_tdb_granularite";
+const lireGranularite = (): Granularite | null => {
+  try {
+    const v = localStorage.getItem(CLE_GRANULARITE);
+    return v === "jour" || v === "semaine" || v === "mois" ? v : null;
+  } catch {
+    return null;
+  }
+};
+
 function VueGlobale() {
   const f = useFiltresPage("jour");
   const { du, au, lieuId, parc } = f;
   const [ht, setHt] = usePreferenceHt();
-  const [granularite, setGranularite] = useState<Granularite | null>(null);
+  const [granularite, setGranulariteEtat] = useState<Granularite | null>(lireGranularite);
+  const setGranularite = useCallback((g: Granularite) => {
+    setGranulariteEtat(g);
+    try {
+      localStorage.setItem(CLE_GRANULARITE, g);
+    } catch {
+      /* stockage indisponible : le choix vaut pour la visite */
+    }
+  }, []);
 
   const gran = granularite ?? granulariteAuto(du, au);
   const query = qs({ du, au, granularite: gran, lieuId, parc });
@@ -68,7 +88,7 @@ function VueGlobale() {
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
             <BasculeHt ht={ht} onChange={setHt} />
-            <FiltresPage f={f} prefixe="tdb" onPeriode={() => setGranularite(null)} />
+            <FiltresPage f={f} prefixe="tdb" />
             <MenuExport
               exports={[
                 { libelle: "Ventes", chemin: "/export/transactions", requete: query },
