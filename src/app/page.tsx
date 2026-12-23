@@ -89,6 +89,8 @@ function VueGlobale() {
           <div className="flex flex-wrap items-center justify-end gap-2">
             <BasculeHt ht={ht} onChange={setHt} />
             <FiltresPage f={f} prefixe="tdb" />
+            {/* Sorti du graphique (retour du 23/12) : vaut pour le graphique et le tableau en dessous ; une journée : par heure */}
+            {du !== au && <ChoixRegroupement valeur={gran} onChange={setGranularite} />}
             <MenuExport
               exports={[
                 { libelle: "Ventes", chemin: "/export/transactions", requete: query },
@@ -105,26 +107,37 @@ function VueGlobale() {
       </div>
       {error && <Erreur erreur={error} />}
       {isPending && !error && <Chargement />}
-      {data && <Contenu data={data} ht={ht} granularite={gran} setGranularite={setGranularite} parc={f.etat.parc} lieuId={f.etat.lieuId} />}
+      {data && <Contenu data={data} ht={ht} parc={f.etat.parc} lieuId={f.etat.lieuId} />}
     </>
   );
 }
 
-function Contenu({
-  data,
-  ht,
-  granularite,
-  setGranularite,
-  parc,
-  lieuId,
-}: {
-  data: StatsGlobales;
-  ht: boolean;
-  granularite: Granularite;
-  setGranularite: (g: Granularite) => void;
-  parc: string;
-  lieuId: string;
-}) {
+/** Regroupement par jour, semaine ou mois, du graphique et du tableau de la période */
+function ChoixRegroupement({ valeur, onChange }: { valeur: Granularite; onChange: (g: Granularite) => void }) {
+  return (
+    <div className="flex items-center gap-1 rounded-md border border-line bg-surface p-1" role="group" aria-label="Regrouper par">
+      {(
+        [
+          ["jour", "Jour"],
+          ["semaine", "Semaine"],
+          ["mois", "Mois"],
+        ] as const
+      ).map(([g, l]) => (
+        <button
+          key={g}
+          type="button"
+          aria-pressed={valeur === g}
+          onClick={() => onChange(g)}
+          className={`rounded px-2.5 py-1 text-sm ${valeur === g ? "bg-accent text-accent-ink" : "text-ink-2 hover:text-ink"}`}
+        >
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Contenu({ data, ht, parc, lieuId }: { data: StatsGlobales; ht: boolean; parc: string; lieuId: string }) {
   const { courant: c, precedente: p } = data.kpis;
   const montant = (k: { caTtcCents: number; caHtCents: number }) => (ht ? k.caHtCents : k.caTtcCents);
   // Total : ventes d'impression + privatisations
@@ -190,29 +203,6 @@ function Contenu({
       {/* Graphique d'évolution du CA */}
       <Section
         titre={unJour ? `Chiffre d'affaires ${suffixe} de la journée, par heure` : `Évolution du chiffre d'affaires ${suffixe}`}
-        actions={
-          unJour ? undefined : (
-            <div className="flex gap-1" role="group" aria-label="Regrouper par">
-              {(
-                [
-                  ["jour", "Jour"],
-                  ["semaine", "Semaine"],
-                  ["mois", "Mois"],
-                ] as const
-              ).map(([g, l]) => (
-                <button
-                  key={g}
-                  type="button"
-                  aria-pressed={granularite === g}
-                  onClick={() => setGranularite(g)}
-                  className={`rounded-md px-2.5 py-1 text-xs ${granularite === g ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink-2 hover:text-ink"}`}
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
-          )
-        }
       >
         {unJour ? (
           <ParHeure heures={data.parHeure} ht={ht} />
@@ -232,8 +222,8 @@ function Contenu({
 
       {/* Récap jour par jour, sur plus d'un jour (retour de Sébastien du 11/12) */}
       {!unJour && data.recapJours && (
-        <Section titre="Jour par jour">
-          <RecapJours jours={data.recapJours} ht={ht} unLieu={lieuId !== ""} />
+        <Section titre={{ jour: "Jour par jour", semaine: "Semaine par semaine", mois: "Mois par mois", annee: "Année par année" }[data.granularite]}>
+          <RecapJours jours={data.recapJours} ht={ht} unLieu={lieuId !== ""} granularite={data.granularite} />
         </Section>
       )}
 
