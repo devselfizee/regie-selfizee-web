@@ -1038,6 +1038,11 @@ export interface ReglagesEvenement {
     reimpressionWeb: boolean;
     photoAppel: { actif: boolean; inactiviteSec: number };
     envoiPostal: { actif: boolean; fraisCents: number };
+    /**
+     * Envoi de la photo par e-mail proposé à la borne : adresse demandée avant ou après le paiement ; sujet et
+     * message du mail propres à l'événement (null : le texte habituel)
+     */
+    envoiMail: { actif: boolean; moment: "avant" | "apres"; sujet: string | null; message: string | null };
   };
 }
 
