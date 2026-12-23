@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FicheEvenementLieu, GrilleTarifs, LotJeu, ReglagesEvenement } from "@/lib/api";
 import { euros } from "@/lib/format";
 import { EditeurGrille, erreursGrille } from "../GrilleTarifs";
@@ -154,6 +154,68 @@ export function TarifsEvenement({ t, maj, tarifsLieu, enseigne }: { t: Tarifs; m
   );
 }
 
+/**
+ * Message du mail en texte riche, comme les mails RGPD des Paramètres (MailsRgpd) : gras, italique, souligné, liste,
+ * et la variable {{lieu}}. Enregistré en HTML, nettoyé par l'API (seules ces balises sont gardées).
+ */
+function MessageRiche({ valeur, onChange }: { valeur: string | null; onChange: (v: string | null) => void }) {
+  const editeur = useRef<HTMLDivElement>(null);
+  // Le texte n'est réécrit dans l'éditeur que s'il vient d'ailleurs (fiche chargée, annulation) : pas pendant la frappe
+  useEffect(() => {
+    if (editeur.current && editeur.current.innerHTML !== (valeur ?? "")) editeur.current.innerHTML = valeur ?? "";
+  }, [valeur]);
+  const lire = () => {
+    const e = editeur.current;
+    // Éditeur vidé : il reste souvent un retour à la ligne
+    onChange(e && e.textContent?.trim() ? e.innerHTML : null);
+  };
+  // execCommand : déprécié mais partout disponible, suffisant pour la mise en forme et l'insertion au curseur
+  const commande = (c: string, v?: string) => {
+    editeur.current?.focus();
+    document.execCommand(c, false, v);
+    lire();
+  };
+  return (
+    <div className="text-sm">
+      <span className="text-ink-2">Message</span>
+      <div className="mb-1.5 mt-1 flex flex-wrap items-center gap-1" role="toolbar" aria-label="Mise en forme du message du mail">
+        {[
+          ["bold", "G", "Gras", "font-bold"],
+          ["italic", "I", "Italique", "italic"],
+          ["underline", "S", "Souligné", "underline"],
+          ["insertUnorderedList", "•", "Liste", ""],
+        ].map(([c, l, aide, cls]) => (
+          // onMouseDown : garder la sélection dans l'éditeur
+          <button key={c} type="button" title={aide} aria-label={aide} className={`bouton-second !px-2.5 !py-0.5 ${cls}`} onMouseDown={(e) => { e.preventDefault(); commande(c); }}>
+            {l}
+          </button>
+        ))}
+        <button
+          type="button"
+          title="Insère le nom du lieu à l'endroit du curseur"
+          className="ml-2 rounded-md border border-line bg-surface px-2 py-0.5 font-mono text-xs hover:border-accent"
+          onMouseDown={(e) => { e.preventDefault(); commande("insertText", "{{lieu}}"); }}
+        >
+          {"{{lieu}}"}
+        </button>
+      </div>
+      <div
+        ref={editeur}
+        contentEditable
+        suppressContentEditableWarning
+        role="textbox"
+        aria-multiline
+        aria-label="Message du mail"
+        className="champ texte-riche min-h-28 bg-surface"
+        onInput={lire}
+      />
+      <p className="mt-1 text-xs text-ink-muted">
+        <code>{"{{lieu}}"}</code> : le nom du lieu, dans le sujet comme dans le message.
+      </p>
+    </div>
+  );
+}
+
 /** Bloc « 5 · À la borne » : codes promo, photo d'appel, envoi de la photo par e-mail. */
 export function ALaBorne({ t, maj }: { t: Tarifs; maj: Maj }) {
   // Absent tant que l'API n'a pas ce réglage (front déployé avant elle) : envoi coupé
@@ -223,20 +285,10 @@ export function ALaBorne({ t, maj }: { t: Tarifs; maj: Maj }) {
                   onChange={(e) => majMail({ sujet: e.target.value || null })}
                 />
               </label>
-              <label className="block text-sm">
-                <span className="text-ink-2">Message</span>
-                <textarea
-                  className="champ mt-1 w-full px-2 py-1"
-                  rows={3}
-                  maxLength={600}
-                  placeholder="Un mot pour vos invités, affiché en haut du mail (facultatif)"
-                  value={m.message ?? ""}
-                  onChange={(e) => majMail({ message: e.target.value || null })}
-                />
-              </label>
+              <MessageRiche valeur={m.message} onChange={(v) => majMail({ message: v })} />
               <p className="text-xs text-ink-muted">
-                Laissés vides : le sujet et le texte habituels. {"{{lieu}}"} est remplacé par le nom du lieu. La photo, le lien de la page souvenir et
-                le reste du mail ne changent pas. Ce texte vaut pour tous les mails de livraison de l&apos;événement, y compris ceux demandés depuis la
+                Laissés vides : le sujet et le texte habituels. Le message s&apos;affiche en haut du mail ; la photo, le lien de la page souvenir et le
+                reste du mail ne changent pas. Ce texte vaut pour tous les mails de livraison de l&apos;événement, y compris ceux demandés depuis la
                 page souvenir.
               </p>
             </div>
