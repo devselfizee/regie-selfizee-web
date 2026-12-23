@@ -154,8 +154,11 @@ export function TarifsEvenement({ t, maj, tarifsLieu, enseigne }: { t: Tarifs; m
   );
 }
 
-/** Bloc « 5 · À la borne » : codes promo, photo d'appel. */
+/** Bloc « 5 · À la borne » : codes promo, photo d'appel, envoi de la photo par e-mail. */
 export function ALaBorne({ t, maj }: { t: Tarifs; maj: Maj }) {
+  // Absent tant que l'API n'a pas ce réglage (front déployé avant elle) : envoi coupé
+  const m: Tarifs["envoiMail"] = t.envoiMail ?? { actif: false, moment: "apres", sujet: null, message: null };
+  const majMail = (p: Partial<Tarifs["envoiMail"]>) => maj({ envoiMail: { ...m, ...p } });
   return (
     <div>
       <Ligne
@@ -184,6 +187,61 @@ export function ALaBorne({ t, maj }: { t: Tarifs; maj: Maj }) {
           )
         }
         action={<Interrupteur actif={t.photoAppel.actif} onChange={(v) => maj({ photoAppel: { ...t.photoAppel, actif: v } })} libelle="Photo d'appel" />}
+      />
+      <Ligne
+        libelle="Envoi par e-mail"
+        valeur={
+          m.actif ? (
+            <span className="flex flex-wrap items-center gap-2">
+              adresse demandée
+              <Segments<"avant" | "apres">
+                libelle="Moment où la borne demande l'adresse e-mail"
+                valeur={m.moment}
+                onChange={(v) => majMail({ moment: v })}
+                choix={[
+                  { cle: "avant", libelle: "Avant le paiement" },
+                  { cle: "apres", libelle: "Après le paiement" },
+                ]}
+              />
+            </span>
+          ) : (
+            <span className="font-normal text-ink-2">non proposé</span>
+          )
+        }
+        action={<Interrupteur actif={m.actif} onChange={(v) => majMail({ actif: v })} libelle="Proposer l'envoi de la photo par e-mail" />}
+        detail={
+          m.actif && (
+            <div className="space-y-3 rounded-xl bg-surface-2 p-4">
+              <p className="text-sm font-semibold">Contenu du mail</p>
+              <label className="block text-sm">
+                <span className="text-ink-2">Sujet</span>
+                <input
+                  className="champ mt-1 w-full px-2 py-1"
+                  maxLength={150}
+                  placeholder="Ta photo de {{lieu}} est là"
+                  value={m.sujet ?? ""}
+                  onChange={(e) => majMail({ sujet: e.target.value || null })}
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="text-ink-2">Message</span>
+                <textarea
+                  className="champ mt-1 w-full px-2 py-1"
+                  rows={3}
+                  maxLength={600}
+                  placeholder="Un mot pour vos invités, affiché en haut du mail (facultatif)"
+                  value={m.message ?? ""}
+                  onChange={(e) => majMail({ message: e.target.value || null })}
+                />
+              </label>
+              <p className="text-xs text-ink-muted">
+                Laissés vides : le sujet et le texte habituels. {"{{lieu}}"} est remplacé par le nom du lieu. La photo, le lien de la page souvenir et
+                le reste du mail ne changent pas. Ce texte vaut pour tous les mails de livraison de l&apos;événement, y compris ceux demandés depuis la
+                page souvenir.
+              </p>
+            </div>
+          )
+        }
       />
     </div>
   );
