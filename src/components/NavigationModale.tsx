@@ -18,7 +18,10 @@ export const LARGEUR_MODALE_LARGE = "min(46rem, 100vw - 2rem)";
 export function FlecheModale({ sens, onClick, largeur, libelle }: { sens: "precedent" | "suivant"; onClick: () => void; largeur: string; libelle: string }) {
   // 3rem de flèche + 0,5rem d'écart avec la fenêtre ; jamais à moins de 0,25rem du bord de l'écran
   const ecart = `max(0.25rem, calc((100% - (${largeur})) / 2 - 3.5rem))`;
-  // Couleur de l'application, chevron épais, réaction au survol et au clic (retour du 04/12 : « trop triste »)
+  // Au repos : rond de la couleur de la fenêtre, chevron épais de la couleur de l'application, pour ne pas tirer l'œil
+  // (retour du 24/12 : le rond plein était trop présent). Au survol, au clavier et au clic : rond plein de la couleur de
+  // l'application, qui grossit (retour du 04/12 : « trop triste » sans couleur ni réaction). Pas de flèche cachée au
+  // repos : un écran tactile n'a pas de survol.
   return (
     <button
       type="button"
@@ -26,7 +29,7 @@ export function FlecheModale({ sens, onClick, largeur, libelle }: { sens: "prece
       aria-label={libelle}
       title={libelle}
       style={sens === "precedent" ? { left: ecart } : { right: ecart }}
-      className="fixed top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-accent text-accent-ink shadow-xl ring-4 ring-white/25 transition hover:scale-110 hover:brightness-110 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-12 sm:w-12"
+      className="fixed top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-surface text-accent shadow-lg ring-1 ring-line transition hover:scale-110 hover:bg-accent hover:text-accent-ink hover:shadow-xl hover:ring-4 hover:ring-white/25 focus-visible:bg-accent focus-visible:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 active:bg-accent active:text-accent-ink sm:h-12 sm:w-12"
     >
       <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
         <path d={sens === "precedent" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />

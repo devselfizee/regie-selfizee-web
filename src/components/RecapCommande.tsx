@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, fichierProtege, telecharger, type RecapVente } from "@/lib/api";
+import { api, ErreurApi, fichierProtege, telecharger, type RecapVente } from "@/lib/api";
 import { CHIFFRES_WALLET, chiffresPeutEtreWallet, dateHeure, euros, GRATUITES, libelleMoyen } from "@/lib/format";
 import { Badge, Chargement, Erreur } from "./Etat";
 import { Gate, usePerm } from "@/lib/perms";
@@ -69,6 +69,31 @@ function Info({ libelle, children }: { libelle: string; children: ReactNode }) {
   );
 }
 
+/**
+ * Télécharger la photo d'une vente d'événement booth (retour du 24/12) : le fichier d'origine, que l'API relaie depuis
+ * Booth où la photo reste. Le temps de la lecture chez Booth, le bouton le dit.
+ */
+function BoutonPhotoBooth({ venteId }: { venteId: string }) {
+  const [enCours, setEnCours] = useState(false);
+  return (
+    <Gate perm="medias.view">
+      <button
+        type="button"
+        disabled={enCours}
+        className="mt-3 rounded-md bg-white/10 px-3 py-1.5 text-sm text-white hover:bg-white/20 disabled:opacity-60"
+        onClick={() => {
+          setEnCours(true);
+          telecharger(`/ventes/${venteId}/photo-booth`)
+            .catch((e) => alert(e instanceof ErreurApi && e.corps.message ? e.message : "Le fichier n'a pas pu être téléchargé."))
+            .finally(() => setEnCours(false));
+        }}
+      >
+        <span aria-hidden>↓</span> {enCours ? "Téléchargement…" : "Télécharger la photo"}
+      </button>
+    </Gate>
+  );
+}
+
 /** Photo ou vidéo de la séance : la vignette tout de suite, le fichier en grand lu avec le jeton */
 function PhotoSeance({ v }: { v: RecapVente }) {
   const [grande, setGrande] = useState<string | null>(null);
@@ -117,6 +142,8 @@ function PhotoSeance({ v }: { v: RecapVente }) {
         {/* eslint-disable-next-line @next/next/no-img-element -- vignette (data URL), fichier de l'API (blob) ou vignette chez Booth */}
         <img src={src} alt={alt} onError={() => setEchec(src)} className="max-h-80 w-auto rounded shadow-lg" />
         {boutonTelecharger}
+        {/* Événement booth : pas de fichier dans la Régie, l'image affichée est la vignette de Booth */}
+        {!boutonTelecharger && v.photoBoothTelechargeable && <BoutonPhotoBooth venteId={v.id} />}
       </div>
     );
   }

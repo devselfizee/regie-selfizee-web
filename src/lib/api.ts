@@ -1004,6 +1004,8 @@ export interface RecapVente extends Vente {
   photoBooth?: boolean;
   /** Page de la photo chez Booth (« Voir chez Booth ») */
   lienBooth?: string | null;
+  /** Événement booth : le fichier d'origine peut être téléchargé (GET /ventes/:id/photo-booth, relayé depuis Booth) */
+  photoBoothTelechargeable?: boolean;
 }
 
 // Fiche événement d'un lieu (config de la borne, CDC page souvenir § 13). Montants en centimes.
