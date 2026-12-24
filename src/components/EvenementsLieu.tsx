@@ -475,14 +475,16 @@ const SECTIONS: Record<CleSection, { titre: string; teinte: string; vide: string
 // bordures séparées n'affiche pas celles des lignes) ; la dernière ligne ferme le cadre avec ses coins arrondis
 const LIGNE_SECTION = "cursor-pointer [&>td]:border-b [&>td]:border-line [&>td:first-child]:border-l [&>td:last-child]:border-r last:[&>td:first-child]:rounded-bl-lg last:[&>td:last-child]:rounded-br-lg";
 
-// La ligne « Par défaut » : même principe que les sections, un filet tout autour (au vert du par défaut sur la frise)
-// sur un fond vert très léger, à la place du liseré de gauche des maquettes d'origine
-const LIGNE_DEFAUT = "cursor-pointer bg-[#0E9F8A]/[0.06] hover:bg-[#0E9F8A]/[0.12] [&>td]:border-y [&>td]:border-[#0E9F8A]/30 [&>td:first-child]:border-l [&>td:last-child]:border-r";
+// La ligne « Par défaut » : même principe que les sections, un filet tout autour (au vert du par défaut sur la frise),
+// à la place du liseré de gauche des maquettes d'origine. Elle doit se repérer d'un coup d'œil (retours du
+// 24/12/2026) : un vert franc, pas le vert très pâle d'origine qui se confondait avec les bandeaux gris des sections,
+// ni un fond blanc qui en faisait une ligne comme une autre.
+const LIGNE_DEFAUT = "cursor-pointer bg-[#0E9F8A]/[0.13] hover:bg-[#0E9F8A]/[0.2] [&>td]:border-y [&>td]:border-[#0E9F8A]/50 [&>td:first-child]:border-l [&>td:last-child]:border-r";
 
-/** Pictogramme du par défaut : une boucle (il tourne tout le temps, hors programmation) ; gris quand il est en réserve. */
+/** Pictogramme du par défaut : une boucle (il tourne tout le temps, hors programmation), en vert plein comme sa barre sur la frise ; gris quand il est en réserve. */
 function PictoDefaut({ enReserve = false }: { enReserve?: boolean }) {
   return (
-    <span aria-hidden className={`mr-2.5 inline-grid h-6 w-6 place-items-center rounded-md align-middle ${enReserve ? "bg-surface-2 text-ink-2" : "bg-[#0E9F8A]/15 text-[#0B7F6E]"}`}>
+    <span aria-hidden className={`mr-2.5 inline-grid h-6 w-6 place-items-center rounded-md align-middle ${enReserve ? "bg-surface-2 text-ink-2" : "bg-[#0E9F8A] text-white"}`}>
       <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 7.5V7a3 3 0 0 1 3-3h6.5M10.5 2l2 2-2 2M13 8.5V9a3 3 0 0 1-3 3H3.5M5.5 14l-2-2 2-2" />
       </svg>
@@ -502,9 +504,9 @@ function PictoSection({ cle }: { cle: CleSection }) {
 }
 
 /** « En ce moment » : la pastille de ce qui s'affiche (un événement programmé, ou le par défaut), avec son point qui bat. */
-function EnCeMoment() {
+function EnCeMoment({ surVert = false }: { /** Sur la ligne verte du par défaut : fond blanc, pour rester lisible */ surVert?: boolean }) {
   return (
-    <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2 py-0.5 align-middle text-xs font-semibold text-ok-ink">
+    <span className={`ml-2 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 align-middle text-xs font-semibold text-ok-ink ${surVert ? "bg-surface" : "bg-ok-bg"}`}>
       <span aria-hidden className="relative flex h-2 w-2">
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-good opacity-60 motion-reduce:hidden" />
         <span className="relative inline-flex h-2 w-2 rounded-full bg-good" />
@@ -741,7 +743,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                 </td>
                 <td className="px-3 py-2.5 whitespace-nowrap">
                   <span className="text-ink-2" title="Affiché quand aucun événement personnalisé n'est programmé">Hors programmation</span>
-                  {defautAffiche && <EnCeMoment />}
+                  {defautAffiche && <EnCeMoment surVert />}
                 </td>
                 <td className="px-3 py-2.5 text-ink-muted" title="Les tarifs sont ceux réglés dans booth">—</td>
                 <td className="px-3 py-2.5">
@@ -798,7 +800,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                   ) : (
                     <>
                       <span className="text-ink-2" title="Affiché quand aucun événement personnalisé n'est programmé">Hors programmation</span>
-                      {defautAffiche && <EnCeMoment />}
+                      {defautAffiche && <EnCeMoment surVert />}
                     </>
                   )}
                 </td>
