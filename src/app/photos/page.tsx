@@ -53,7 +53,25 @@ function ChoixSource({ creneaux, total, unLieu, choisi, choisir, ventesRegie, ve
         </strong>{" "}
         Choisissez les photos à afficher :
       </p>
-      <div role="group" aria-label="Photos affichées" className="mt-2 flex flex-wrap gap-2">
+      {/* Téléphone : une liste déroulante, sur une ligne (les boutons y prenaient plus d'un demi-écran avant la première
+          photo) ; sa valeur dit ce qui est lu. Écrans plus larges : les boutons. */}
+      <select
+        id="photos-source"
+        aria-label="Photos affichées"
+        className="champ mt-2 sm:hidden"
+        value={choisi ? String(choisi.id) : ""}
+        onChange={(e) => choisir(montres.find((c) => String(c.id) === e.target.value) ?? null)}
+      >
+        <option value="">Événements Régie</option>
+        {/* Événement affiché mais pas dans les premiers proposés : il reste dans la liste */}
+        {(choisi && !montres.some((c) => c.id === choisi.id) ? [choisi, ...montres] : montres).map((c) => (
+          <option key={c.id} value={c.id}>
+            {!unLieu && `${c.lieu.enseigne} · `}
+            {libelleCreneauBooth(c)}
+          </option>
+        ))}
+      </select>
+      <div role="group" aria-label="Photos affichées" className="mt-2 hidden flex-wrap gap-2 sm:flex">
         <button type="button" aria-pressed={!choisi} className={bouton(!choisi)} onClick={() => choisir(null)}>
           Événements Régie
         </button>
