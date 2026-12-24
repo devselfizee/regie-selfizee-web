@@ -80,6 +80,14 @@ export function duAu(e: Pick<Creneau, "dateDebut" | "dateFin" | "heureDebut" | "
   return `${jourHeure(e.dateDebut, e.heureDebut)} → ${jourHeure(e.dateFin, e.heureFin)}`;
 }
 
+/** Le temps qui reste avant un instant à venir : « dans 20 min », « dans 3 h », « demain », « dans 12 jours ». */
+export function dansCombien(instant: string, maintenant = maintenantParis()) {
+  const reste = minutes(instant) - minutes(maintenant);
+  if (reste < 60) return `dans ${Math.max(1, reste)} min`;
+  const jours = (minutes(`${instant.slice(0, 10)}T00:00`) - minutes(`${maintenant.slice(0, 10)}T00:00`)) / 1440;
+  return jours === 0 ? `dans ${Math.round(reste / 60)} h` : jours === 1 ? "demain" : `dans ${jours} jours`;
+}
+
 /** L'événement programmé affiché à cet instant (null : celui par défaut). */
 export function affiche<T extends Creneau>(liste: T[], instant: string): T | null {
   let choisi: T | null = null;
@@ -99,6 +107,16 @@ export function prochainChangement<T extends Creneau>(liste: T[], maintenant = m
     if (suivant?.id !== actuel?.id) return { instant, evenement: suivant };
   }
   return null;
+}
+
+/**
+ * Pour un événement en cours mais masqué par un autre : l'instant où il reprendra l'affichage (null : il reste masqué
+ * jusqu'à sa fin).
+ */
+export function reprise<T extends Creneau>(liste: T[], e: T, maintenant = maintenantParis()): string | null {
+  const { fin } = instants(e);
+  const bornes = [...new Set(liste.flatMap((x) => Object.values(instants(x))))].filter((i) => i > maintenant && i < fin).sort();
+  return bornes.find((i) => affiche(liste, i)?.id === e.id) ?? null;
 }
 
 /** Couples d'événements à venir ou en cours qui se chevauchent, avec celui qui l'emporte. */

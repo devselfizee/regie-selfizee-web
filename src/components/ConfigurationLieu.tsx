@@ -10,7 +10,7 @@ import { FriseProgrammation } from "./ProgrammationLieu";
 // Onglet « Configuration » de la fiche lieu (maquettes du 10/11/2026, allégé d'après les retours des 12 et 13/11) : la
 // frise de la programmation à partir d'aujourd'hui, seulement s'il y a un événement en cours ou à venir (sinon elle
 // ne montrerait que la barre du par défaut), puis un seul bloc « Événements » (la ligne « Par défaut », puis les
-// événements personnalisés), chacun avec les tarifs qu'il pratique. Le tarif du lieu se modifie dans l'édition du
+// événements personnalisés en trois sections : en cours, à venir, terminés), chacun avec les tarifs qu'il pratique. Le tarif du lieu se modifie dans l'édition du
 // lieu (onglet Tarifs), celui d'un événement dans sa fiche. Les créneaux booth (avenant du 18/11/2026) sont programmés
 // dans le même bloc et sur la même frise. Depuis le 30/11/2026, un événement booth peut être le par défaut du lieu :
 // il sort alors de la programmation datée et prend la place de la ligne « Par défaut ».

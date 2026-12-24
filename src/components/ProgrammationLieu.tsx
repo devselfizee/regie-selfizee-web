@@ -8,7 +8,7 @@ import { Segments } from "./EvenementsLieu";
 
 // Frise de la programmation de l'onglet Configuration (maquettes du 10/11/2026) : à partir d'aujourd'hui (retour du
 // 12/11 : le passé encombrait), le par défaut en continu et les événements programmés par-dessus. Le passé se
-// retrouve dans la liste des événements (filtre « Passés »). Les créneaux booth (avenant du 18/11/2026) y figurent
+// retrouve dans la liste des événements (section « Terminés »). Les créneaux booth (avenant du 18/11/2026) y figurent
 // avec leur propre couleur : rien à publier, la borne les charge par booth.
 
 const pageEvenement = (lieuId: number, eid?: number | null) => (eid ? `/lieux/${lieuId}/evenement/${eid}` : `/lieux/${lieuId}/evenement`);

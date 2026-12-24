@@ -7,15 +7,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, envoyerFichier, type EvenementBooth, type EvenementPonctuel, type FicheEvenementLieu, type GrilleTarifs } from "@/lib/api";
 import { depuis, euros, jour, plusVieuxQue } from "@/lib/format";
 import { usePerm } from "@/lib/perms";
-import { affiche, creneauBooth, duAu, etatPublication, instants, maintenantParis, periode } from "@/lib/programmation";
+import { affiche, creneauBooth, dansCombien, duAu, etatPublication, instantLisible, instants, maintenantParis, periode, reprise } from "@/lib/programmation";
 import { Badge, Erreur } from "./Etat";
 import { MenuActions } from "./MenuActions";
 import { Modale } from "./Modale";
 import { ChampsSurMesure, refusFichier, telechargerZip, type BorneDuLieu } from "./SurMesureBooth";
 
 // Événements d'un lieu (maquettes « configuration-evenements » du 10/11/2026, retour du 12/11) : un seul bloc dans
-// l'onglet Configuration, la ligne « Par défaut » puis les événements personnalisés groupés par mois, filtrés (en
-// cours et à venir, passés, tous) avec une recherche qui porte sur tous ; chaque ligne montre les tarifs pratiqués.
+// l'onglet Configuration, la ligne « Par défaut » puis les événements personnalisés, avec une recherche qui porte sur
+// tous ; chaque ligne montre les tarifs pratiqués. Depuis le retour du 24/12/2026, les événements personnalisés sont
+// rangés en trois sections (en cours, à venir, terminés) à la place des onglets « En cours et à venir / Passés / Tous » :
+// les terminés sont repliés, et de deux événements en cours, la liste dit lequel s'affiche et lequel est masqué.
 // La fenêtre « Nouvel événement » (nom, début et fin avec leur heure), la copie d'un événement, et la conversion
 // d'un événement personnalisé en événement par défaut. Depuis l'avenant de l'équipe borne du 18/11/2026, la fenêtre
 // propose aussi un « Événement booth » : un code booth saisi sans vérification, programmé sur un créneau, que la borne
@@ -453,11 +455,64 @@ function BoothParDefaut({ lieuId, booth, onFermer }: { lieuId: number; booth: Ev
   );
 }
 
-type Filtre = "avenir" | "passes" | "tous";
 const sansAccents = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 const COLONNES = 5;
 const LIGNE = "cursor-pointer border-b border-line/60 hover:bg-surface-2";
 const CODE = "ml-2 rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[0.7rem] font-bold whitespace-nowrap text-ink-2";
+
+/**
+ * Les trois sections du bloc (retours du 24/12/2026) : chacune est un cadre, avec un bandeau de titre (pictogramme et
+ * compteur à sa couleur : vert pour ce qui tourne, violet pour ce qui arrive, gris pour ce qui est fini) et ses lignes
+ * dedans, séparées par un filet. Pas de liseré de couleur sur le côté des lignes (retour : « trop IA »).
+ */
+type CleSection = "en-cours" | "a-venir" | "termines";
+const SECTIONS: Record<CleSection, { titre: string; teinte: string; vide: string | null }> = {
+  "en-cours": { titre: "En cours", teinte: "bg-ok-bg text-ok-ink", vide: "Aucun événement programmé en ce moment : c'est le par défaut qui tourne." },
+  "a-venir": { titre: "À venir", teinte: "bg-accent/10 text-accent", vide: "Aucun événement à venir." },
+  termines: { titre: "Terminés", teinte: "bg-surface-2 text-ink-2", vide: null },
+};
+// Une ligne dans le cadre de sa section : les cellules portent le filet du bas et les bords du cadre (un tableau à
+// bordures séparées n'affiche pas celles des lignes) ; la dernière ligne ferme le cadre avec ses coins arrondis
+const LIGNE_SECTION = "cursor-pointer [&>td]:border-b [&>td]:border-line [&>td:first-child]:border-l [&>td:last-child]:border-r last:[&>td:first-child]:rounded-bl-lg last:[&>td:last-child]:rounded-br-lg";
+
+// La ligne « Par défaut » : même principe que les sections, un filet tout autour (au vert du par défaut sur la frise)
+// sur un fond vert très léger, à la place du liseré de gauche des maquettes d'origine
+const LIGNE_DEFAUT = "cursor-pointer bg-[#0E9F8A]/[0.06] hover:bg-[#0E9F8A]/[0.12] [&>td]:border-y [&>td]:border-[#0E9F8A]/30 [&>td:first-child]:border-l [&>td:last-child]:border-r";
+
+/** Pictogramme du par défaut : une boucle (il tourne tout le temps, hors programmation) ; gris quand il est en réserve. */
+function PictoDefaut({ enReserve = false }: { enReserve?: boolean }) {
+  return (
+    <span aria-hidden className={`mr-2.5 inline-grid h-6 w-6 place-items-center rounded-md align-middle ${enReserve ? "bg-surface-2 text-ink-2" : "bg-[#0E9F8A]/15 text-[#0B7F6E]"}`}>
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 7.5V7a3 3 0 0 1 3-3h6.5M10.5 2l2 2-2 2M13 8.5V9a3 3 0 0 1-3 3H3.5M5.5 14l-2-2 2-2" />
+      </svg>
+    </span>
+  );
+}
+
+/** Pictogramme d'une section : lecture (en cours), calendrier (à venir), coche (terminés). */
+function PictoSection({ cle }: { cle: CleSection }) {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {cle === "en-cours" && <path d="M5.5 3.5v9l7-4.5z" fill="currentColor" />}
+      {cle === "a-venir" && <path d="M2.5 4.5h11v9h-11zM2.5 7.5h11M5.5 2.5v3M10.5 2.5v3" />}
+      {cle === "termines" && <path d="M3 8.5l3.2 3.2L13 4.5" />}
+    </svg>
+  );
+}
+
+/** « En ce moment » : la pastille de ce qui s'affiche (un événement programmé, ou le par défaut), avec son point qui bat. */
+function EnCeMoment() {
+  return (
+    <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2 py-0.5 align-middle text-xs font-semibold text-ok-ink">
+      <span aria-hidden className="relative flex h-2 w-2">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-good opacity-60 motion-reduce:hidden" />
+        <span className="relative inline-flex h-2 w-2 rounded-full bg-good" />
+      </span>
+      En ce moment
+    </span>
+  );
+}
 
 /**
  * Tarifs pratiqués, en court : les prix des paliers (« 3,50 · 3,00 · 2,50 € », celui mis en avant en couleur) ; le
@@ -557,7 +612,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
     queryFn: () => api<InstallationsLieu>(`/lieux/${lieuId}/evenements/installations`),
     refetchInterval: 30_000,
   });
-  const [filtre, setFiltre] = useState<Filtre>("avenir");
+  const [terminesOuverts, setTerminesOuverts] = useState(false);
   const [recherche, setRecherche] = useState("");
   const [creation, setCreation] = useState(false);
   const [copie, setCopie] = useState<SourceCopie | null>(null);
@@ -602,40 +657,49 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
 
   const maintenant = maintenantParis();
   const lignes: Ligne[] = [...liste.map((e) => ({ ...e, origine: "regie" as const })), ...booth.map((b) => ({ ...creneauBooth(b), booth: b }))];
-  const defautAffiche = affiche(lignes, maintenant) === null;
-  const passes = lignes.filter((e) => periode(e, maintenant) === "passe");
-  const aVenir = lignes.filter((e) => periode(e, maintenant) !== "passe");
+  // Celui qui s'affiche en ce moment (null : le par défaut) ; de deux événements en cours, un seul s'affiche
+  const actuel = affiche(lignes, maintenant);
+  const defautAffiche = actuel === null;
   const q = sansAccents(recherche.trim());
-  // La recherche porte sur tous les événements, quel que soit le filtre
-  const visibles = (q ? lignes.filter((e) => sansAccents(`${e.nom} ${e.code}`).includes(q)) : filtre === "avenir" ? aVenir : filtre === "passes" ? passes : lignes)
-    .slice()
-    .sort((a, b) => (filtre === "passes" && !q ? -1 : 1) * instants(a).debut.localeCompare(instants(b).debut));
+  // La recherche porte sur tous les événements, terminés compris : les résultats restent rangés dans leur section
+  const trouves = q ? lignes.filter((e) => sansAccents(`${e.nom} ${e.code}`).includes(q)) : lignes;
+  const parDebut = (a: Ligne, b: Ligne) => instants(a).debut.localeCompare(instants(b).debut);
+  // En cours : celui qui s'affiche d'abord ; à venir : le plus proche d'abord ; terminés : le plus récent d'abord
+  const enCours = trouves
+    .filter((e) => periode(e, maintenant) === "en-cours")
+    .sort((a, b) => Number(b.id === actuel?.id) - Number(a.id === actuel?.id) || parDebut(a, b));
+  const aVenir = trouves.filter((e) => periode(e, maintenant) === "a-venir").sort(parDebut);
+  const termines = trouves.filter((e) => periode(e, maintenant) === "passe").sort((a, b) => parDebut(b, a));
+  // Les terminés sont repliés (la liste ne fait que grandir), sauf pendant une recherche
+  const terminesVisibles = terminesOuverts || Boolean(q);
+  // Sans événement personnalisé, rien sous le par défaut ; pendant une recherche, seulement les sections qui ont un résultat
+  const sections = !q && lignes.length > 0;
   const router = useRouter();
   // La ligne entière ouvre l'événement (sauf un clic sur un lien, un bouton ou le menu)
   const ouvrir = (ev: MouseEvent, page: string) => {
     if (!(ev.target as HTMLElement).closest("a, button, [role=menu]")) router.push(page);
   };
   const copier = (e: EvenementPonctuel) => setCopie({ eid: e.id, nom: e.nom, dateDebut: e.dateDebut, dateFin: e.dateFin, heureDebut: e.heureDebut, heureFin: e.heureFin });
+  // À côté des dates : « En ce moment » pour celui qui s'affiche, par qui un événement en cours est masqué et quand il
+  // reprend, ou le temps qui reste avant un événement à venir
+  const moment = (e: Ligne) => {
+    const p = periode(e, maintenant);
+    if (p === "passe") return null;
+    if (p === "a-venir") return <span className="ml-2 rounded-full bg-accent/10 px-2 py-0.5 align-middle text-xs font-medium text-accent">{dansCombien(instants(e).debut, maintenant)}</span>;
+    if (!actuel || e.id === actuel.id) return <EnCeMoment />;
+    const retour = reprise(lignes, e, maintenant);
+    return (
+      <span className="mt-0.5 block text-xs text-warn-ink" title="De deux événements en cours, c'est celui qui commence le plus tard qui s'affiche">
+        Masqué par « {actuel.nom} » · {retour ? `reprend le ${instantLisible(retour)}` : "ne reprend pas avant sa fin"}
+      </span>
+    );
+  };
 
   return (
     <section className="carte p-5 sm:p-6">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3.5">
           <h2 className="text-lg font-semibold">Événements</h2>
-          {/* Filtre des événements personnalisés (la ligne « Par défaut » est toujours là) ; la recherche porte sur tous */}
-          <Segments<Filtre>
-            libelle="Filtre des événements personnalisés"
-            valeur={filtre}
-            onChange={(f) => {
-              setFiltre(f);
-              setRecherche("");
-            }}
-            choix={[
-              { cle: "avenir", libelle: `En cours et à venir · ${aVenir.length}` },
-              { cle: "passes", libelle: `Passés · ${passes.length}` },
-              { cle: "tous", libelle: `Tous · ${lignes.length}` },
-            ]}
-          />
         </div>
         <div className="flex items-center gap-2">
           <input
@@ -666,17 +730,18 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
           <tbody>
             {!q && boothDefaut && (
               <tr
-                className={`${LIGNE} bg-[#0E9F8A]/[0.06]`}
+                className={LIGNE_DEFAUT}
                 onClick={(ev) => peutModifier && !(ev.target as HTMLElement).closest("a, button, [role=menu]") && setBoothModifie(boothDefaut)}
               >
-                <td className="rounded-l-lg border-l-4 border-l-[#0E9F8A] px-3 py-2.5">
+                <td className="rounded-l-lg px-3 py-2.5">
+                  <PictoDefaut />
                   <span className="font-semibold text-ink">Par défaut</span>
                   <span className="ml-1.5 text-ink-2">· {boothDefaut.nom ?? "événement booth"}</span>
                   <span className={CODE} title="Code booth, chargé par la borne">{boothDefaut.code}</span>
                 </td>
                 <td className="px-3 py-2.5 whitespace-nowrap">
                   <span className="text-ink-2" title="Affiché quand aucun événement personnalisé n'est programmé">Hors programmation</span>
-                  {defautAffiche && <span className="ml-1.5 font-semibold">· en ce moment</span>}
+                  {defautAffiche && <EnCeMoment />}
                 </td>
                 <td className="px-3 py-2.5 text-ink-muted" title="Les tarifs sont ceux réglés dans booth">—</td>
                 <td className="px-3 py-2.5">
@@ -719,8 +784,9 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
               </tr>
             )}
             {!q && (
-              <tr className={`${LIGNE} ${boothDefaut ? "" : "bg-[#0E9F8A]/[0.06]"}`} onClick={(ev) => ouvrir(ev, pageEvenement(lieuId))}>
-                <td className={`rounded-l-lg px-3 py-2.5 whitespace-nowrap ${boothDefaut ? "" : "border-l-4 border-l-[#0E9F8A]"}`}>
+              <tr className={boothDefaut ? LIGNE : LIGNE_DEFAUT} onClick={(ev) => ouvrir(ev, pageEvenement(lieuId))}>
+                <td className="rounded-l-lg px-3 py-2.5 whitespace-nowrap">
+                  <PictoDefaut enReserve={Boolean(boothDefaut)} />
                   <Link href={pageEvenement(lieuId)} className="font-semibold text-ink hover:text-accent">{boothDefaut ? "Par défaut de la Régie" : "Par défaut"}</Link>
                   {defaut.code && <span className={CODE} title="Code à taper sur la borne">{defaut.code}</span>}
                 </td>
@@ -732,7 +798,7 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                   ) : (
                     <>
                       <span className="text-ink-2" title="Affiché quand aucun événement personnalisé n'est programmé">Hors programmation</span>
-                      {defautAffiche && <span className="ml-1.5 font-semibold">· en ce moment</span>}
+                      {defautAffiche && <EnCeMoment />}
                     </>
                   )}
                 </td>
@@ -759,109 +825,146 @@ export function EvenementsLieu({ lieuId, defaut, liste, booth, boothDefaut = nul
                 </td>
               </tr>
             )}
-            {visibles.length > 0 && (
-              <tr>
-                <th colSpan={COLONNES} scope="colgroup" className="px-3 pt-4 pb-1.5 text-left text-xs font-medium text-ink-muted">
-                  {q ? "Résultats de la recherche" : "Personnalisés"}
-                </th>
-              </tr>
-            )}
-            {visibles.map((e) => {
-              const p = periode(e, maintenant);
-              if (e.origine === "booth") {
-                const b = e.booth;
-                return (
-                  <tr key={e.id} className={LIGNE} onClick={(ev) => peutModifier && !(ev.target as HTMLElement).closest("a, button, [role=menu]") && setBoothModifie(b)}>
-                    <td className="rounded-l-lg px-3 py-2.5">
-                      <span className="font-medium text-ink">{e.nom}</span>
-                      <span className={CODE} title="Code booth, chargé par la borne">{e.code}</span>
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      <span className="tabular">{duAu(e)}</span>
-                      {p === "en-cours" && <span className="ml-1.5 font-semibold">· en cours</span>}
-                      {p === "passe" && <span className="ml-1.5 text-ink-muted">· passé</span>}
-                    </td>
-                    <td className="px-3 py-2.5 text-ink-muted" title="Les tarifs sont ceux réglés dans booth">—</td>
-                    <td className="px-3 py-2.5">
-                      <EtatBooth zip={b.zip} />
-                      {p !== "passe" &&
-                        (b.zip?.actif ? (
-                          <SurLesBornes code={e.code} version={b.zip.version} surMesureDepuis={b.zip.publieLe} installations={installations.data} />
-                        ) : (
-                          <SurLesBornes code={e.code} version={0} booth installations={installations.data} />
-                        ))}
-                    </td>
-                    <td className="w-10 rounded-r-lg px-2 py-2.5 text-right">
-                      {(peutModifier || (b.zip?.etat === "complete" && !b.zipVerrouille)) && (
+          </tbody>
+          {/* Un corps de tableau par section : un espace, le bandeau de titre, puis les lignes dans le même cadre,
+              sans alternance de teinte (le filet les sépare). Une section vide le dit dans son bandeau. */}
+          {(["en-cours", "a-venir", "termines"] as const).map((cle) => {
+            const s = { cle, ...SECTIONS[cle], lignes: cle === "en-cours" ? enCours : cle === "a-venir" ? aVenir : termines };
+            if (!sections && s.lignes.length === 0) return null;
+            const repliable = cle === "termines" && !q && s.lignes.length > 0;
+            const montrees = cle === "termines" && !terminesVisibles ? [] : s.lignes;
+            const entete = (
+              <>
+                <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md ${s.teinte}`}><PictoSection cle={cle} /></span>
+                <span className="text-sm font-semibold text-ink">{s.titre}</span>
+                <span className={`tabular rounded-full px-2 py-0.5 text-xs font-semibold ${s.teinte}`}>{s.lignes.length}</span>
+                {s.lignes.length === 0 && s.vide && <span className="text-sm font-normal text-ink-muted">{s.vide}</span>}
+                {repliable && (
+                  <span className="ml-auto flex items-center gap-1 text-xs font-medium text-accent group-hover:underline">
+                    {terminesOuverts ? "Masquer" : "Afficher"}
+                    <svg aria-hidden viewBox="0 0 16 16" className={`h-3 w-3 transition-transform ${terminesOuverts ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 6l4 4 4-4" />
+                    </svg>
+                  </span>
+                )}
+              </>
+            );
+            return (
+              <tbody key={cle}>
+                <tr aria-hidden className="bg-surface">
+                  <td colSpan={COLONNES} className="h-4 p-0" />
+                </tr>
+                <tr className="bg-surface">
+                  <th
+                    colSpan={COLONNES}
+                    scope="colgroup"
+                    className={`border border-line bg-[var(--row-alt)] px-3 py-2 text-left font-normal ${montrees.length > 0 ? "rounded-t-lg" : "rounded-lg"}`}
+                  >
+                    {repliable ? (
+                      <button type="button" className="group flex w-full items-center gap-2.5 text-left" aria-expanded={terminesOuverts} onClick={() => setTerminesOuverts(!terminesOuverts)}>
+                        {entete}
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-2.5">{entete}</div>
+                    )}
+                  </th>
+                </tr>
+                {montrees.map((e) => {
+                  const p = periode(e, maintenant);
+                  // Celui qui s'affiche a un fond vert léger, les autres le fond du bloc
+                  const alAffiche = p === "en-cours" && e.id === actuel?.id;
+                  const ligne = `${LIGNE_SECTION} ${alAffiche ? "bg-ok-bg/40 hover:bg-ok-bg/70" : "bg-surface hover:bg-[var(--row-hover)]"}`;
+                  const nom = `font-medium ${cle === "termines" ? "text-ink-2" : "text-ink"}`;
+                  if (e.origine === "booth") {
+                    const b = e.booth;
+                    return (
+                      <tr key={e.id} className={ligne} onClick={(ev) => peutModifier && !(ev.target as HTMLElement).closest("a, button, [role=menu]") && setBoothModifie(b)}>
+                        <td className="px-3 py-2.5">
+                          <span className={nom}>{e.nom}</span>
+                          <span className={CODE} title="Code booth, chargé par la borne">{e.code}</span>
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <span className="tabular">{duAu(e)}</span>
+                          {moment(e)}
+                        </td>
+                        <td className="px-3 py-2.5 text-ink-muted" title="Les tarifs sont ceux réglés dans booth">—</td>
+                        <td className="px-3 py-2.5">
+                          <EtatBooth zip={b.zip} />
+                          {p !== "passe" &&
+                            (b.zip?.actif ? (
+                              <SurLesBornes code={e.code} version={b.zip.version} surMesureDepuis={b.zip.publieLe} installations={installations.data} />
+                            ) : (
+                              <SurLesBornes code={e.code} version={0} booth installations={installations.data} />
+                            ))}
+                        </td>
+                        <td className="w-10 px-2 py-2.5 text-right">
+                          {(peutModifier || (b.zip?.etat === "complete" && !b.zipVerrouille)) && (
+                            <MenuActions
+                              libelle={`Actions sur ${e.nom}`}
+                              actions={[
+                                ...(peutModifier ? [{ libelle: "Modifier", aide: "Code, nom, dates, événement sur mesure", onClick: () => setBoothModifie(b) }] : []),
+                                ...(b.zip?.etat === "complete" && !b.zipVerrouille
+                                  ? [{ libelle: "Télécharger le zip", aide: `Version ${b.zip.version} déposée dans la Régie`, onClick: () => recupererZip.mutate(b.id) }]
+                                  : []),
+                                ...(peutModifier
+                                  ? [
+                                      { libelle: "Utiliser comme événement par défaut", aide: "Tourne hors programmation, à la place du par défaut de la Régie", onClick: () => setBoothVersDefaut(b) },
+                                      { libelle: "Supprimer", danger: true, onClick: () => confirm(`Retirer le créneau booth « ${e.nom} » de la programmation ?`) && supprimerBooth.mutate(b.id) },
+                                    ]
+                                  : []),
+                              ]}
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  }
+                  return (
+                    <tr key={e.id} className={ligne} onClick={(ev) => ouvrir(ev, pageEvenement(lieuId, e.id))}>
+                      <td className="px-3 py-2.5">
+                        <Link href={pageEvenement(lieuId, e.id)} className={`${nom} hover:text-accent`}>{e.nom}</Link>
+                        <span className={CODE} title="Code à taper sur la borne">{e.code}</span>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className="tabular">{duAu(e)}</span>
+                        {moment(e)}
+                      </td>
+                      <td className="px-3 py-2.5"><TarifsCourts grille={e.tarifs} herite={e.tarifsHerites} gratuit={e.gratuit} /></td>
+                      <td className="px-3 py-2.5">
+                        <Publication e={e} maintenant={maintenant} />
+                        {p !== "passe" && <SurLesBornes code={e.code} version={e.version} installations={installations.data} />}
+                      </td>
+                      <td className="w-10 px-2 py-2.5 text-right">
                         <MenuActions
                           libelle={`Actions sur ${e.nom}`}
                           actions={[
-                            ...(peutModifier ? [{ libelle: "Modifier", aide: "Code, nom, dates, événement sur mesure", onClick: () => setBoothModifie(b) }] : []),
-                            ...(b.zip?.etat === "complete" && !b.zipVerrouille
-                              ? [{ libelle: "Télécharger le zip", aide: `Version ${b.zip.version} déposée dans la Régie`, onClick: () => recupererZip.mutate(b.id) }]
-                              : []),
+                            { libelle: "Galerie", aide: "Photos et vidéos des séances", href: `${pageEvenement(lieuId, e.id)}/galerie` },
                             ...(peutModifier
                               ? [
-                                  { libelle: "Utiliser comme événement par défaut", aide: "Tourne hors programmation, à la place du par défaut de la Régie", onClick: () => setBoothVersDefaut(b) },
-                                  { libelle: "Supprimer", danger: true, onClick: () => confirm(`Retirer le créneau booth « ${e.nom} » de la programmation ?`) && supprimerBooth.mutate(b.id) },
+                                  actionPublier({ eid: e.id, nom: e.nom, version: e.version, modifie: e.modifieDepuisPublication }),
+                                  { libelle: "Dupliquer", aide: "Mêmes cadres, tarifs et options", onClick: () => copier(e) },
+                                  { libelle: "Utiliser comme événement par défaut", aide: "Le par défaut reprend son contenu et garde son code", onClick: () => setVersDefaut(e) },
+                                  {
+                                    libelle: "Supprimer",
+                                    danger: true,
+                                    onClick: () => confirm(`Supprimer l'événement « ${e.nom} » et ses cadres ? Son code ne fonctionnera plus.`) && supprimer.mutate(e.id),
+                                  },
                                 ]
                               : []),
                           ]}
                         />
-                      )}
-                    </td>
-                  </tr>
-                );
-              }
-              return (
-                <tr key={e.id} className={LIGNE} onClick={(ev) => ouvrir(ev, pageEvenement(lieuId, e.id))}>
-                  <td className="rounded-l-lg px-3 py-2.5">
-                    <Link href={pageEvenement(lieuId, e.id)} className="font-medium text-ink hover:text-accent">{e.nom}</Link>
-                    <span className={CODE} title="Code à taper sur la borne">{e.code}</span>
-                  </td>
-                  <td className="px-3 py-2.5 whitespace-nowrap">
-                    <span className="tabular">{duAu(e)}</span>
-                    {p === "en-cours" && <span className="ml-1.5 font-semibold">· en cours</span>}
-                    {p === "passe" && <span className="ml-1.5 text-ink-muted">· passé</span>}
-                  </td>
-                  <td className="px-3 py-2.5"><TarifsCourts grille={e.tarifs} herite={e.tarifsHerites} gratuit={e.gratuit} /></td>
-                  <td className="px-3 py-2.5">
-                    <Publication e={e} maintenant={maintenant} />
-                    {p !== "passe" && <SurLesBornes code={e.code} version={e.version} installations={installations.data} />}
-                  </td>
-                  <td className="w-10 rounded-r-lg px-2 py-2.5 text-right">
-                    <MenuActions
-                      libelle={`Actions sur ${e.nom}`}
-                      actions={[
-                        { libelle: "Galerie", aide: "Photos et vidéos des séances", href: `${pageEvenement(lieuId, e.id)}/galerie` },
-                        ...(peutModifier
-                          ? [
-                              actionPublier({ eid: e.id, nom: e.nom, version: e.version, modifie: e.modifieDepuisPublication }),
-                              { libelle: "Dupliquer", aide: "Mêmes cadres, tarifs et options", onClick: () => copier(e) },
-                              { libelle: "Utiliser comme événement par défaut", aide: "Le par défaut reprend son contenu et garde son code", onClick: () => setVersDefaut(e) },
-                              {
-                                libelle: "Supprimer",
-                                danger: true,
-                                onClick: () => confirm(`Supprimer l'événement « ${e.nom} » et ses cadres ? Son code ne fonctionnera plus.`) && supprimer.mutate(e.id),
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            );
+          })}
         </table>
       </div>
       {/* Sans événement personnalisé, rien sous l'événement par défaut : ni intitulé ni phrase. Une phrase
-          seulement quand une recherche ou l'onglet « Passés » ne donnent rien. */}
-      {visibles.length === 0 && (q || filtre === "passes") && (
-        <p className="py-6 text-center text-sm text-ink-muted">
-          {q ? "Aucun événement ne correspond à cette recherche." : "Aucun événement passé."}
-        </p>
-      )}
+          seulement quand une recherche ne donne rien. */}
+      {q && trouves.length === 0 && <p className="py-6 text-center text-sm text-ink-muted">Aucun événement ne correspond à cette recherche.</p>}
       {supprimer.error && <div className="mt-3"><Erreur erreur={supprimer.error} /></div>}
       {supprimerBooth.error && <div className="mt-3"><Erreur erreur={supprimerBooth.error} /></div>}
       {retirerDefaut.error && <div className="mt-3"><Erreur erreur={retirerDefaut.error} /></div>}
