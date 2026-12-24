@@ -312,11 +312,13 @@ export function GrilleMedias({ liste, page, setPage, vide, avecLieu = false, voi
 
   return (
     <>
-      {liste.data && (
+      {/* Liste vide sans aucune séance payée : « 0 séance payée · 0,00 € » laissait croire que le lieu n'avait rien vendu,
+          alors que ses ventes pouvaient être celles d'un événement booth (retour du 24/12) */}
+      {liste.data && (liste.data.total > 0 || liste.data.ventes.seancesPayees > 0) && (
         <p className="text-sm text-ink-2">
           <span className="font-semibold tabular text-ink">{nombre(liste.data.ventes.seancesPayees)}</span> séance{liste.data.ventes.seancesPayees > 1 ? "s" : ""} payée
           {liste.data.ventes.seancesPayees > 1 ? "s" : ""} · <span className="font-semibold tabular text-ink">{euros(liste.data.ventes.montantTtcCents)}</span> encaissés
-          <span className="text-ink-muted"> (sur ces filtres, ventes acceptées hors cartes de test)</span>
+          <span className="text-ink-muted"> (parmi ces photos : ventes acceptées, hors cartes de test)</span>
           {liste.data.ventes.tiragesManquants > 0 && (
             <>
               {" · "}

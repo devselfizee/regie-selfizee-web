@@ -1328,6 +1328,15 @@ export interface PageMedias {
   page: number;
   parPage: number;
   medias: MediaResume[];
+  /**
+   * Page « Photos » (tous lieux) : événements booth de ces lieux sur la période, 30 au plus. Leurs photos restent chez
+   * Booth et ne sont pas dans `medias` : la page le dit et renvoie vers la galerie de chaque créneau.
+   */
+  booth?: (CreneauBoothGalerie & { lieu: { id: number; enseigne: string; ville: string | null } })[];
+  /** Nombre d'événements booth sur ces filtres (au-delà des 30 de `booth`) */
+  boothTotal?: number;
+  /** Séances payées et montant de tous ces événements booth réunis (une séance compte une fois) : s'ajoutent à `ventes` */
+  ventesBooth?: { seancesPayees: number; montantTtcCents: number };
 }
 
 export interface ResumeMedias {
@@ -1404,6 +1413,11 @@ export interface PagePhotosBooth {
   au: string | null;
   /** Bornes affectées au lieu sur la période */
   bornes: string[];
+  /**
+   * Séances payées et montant encaissé de l'événement sur le lieu et la période : vraies ventes (acceptées, hors cartes
+   * de test) dont le parcours de séance porte ce code. Toutes pages confondues.
+   */
+  ventes?: { seancesPayees: number; montantTtcCents: number };
   photos: PhotoBooth[];
 }
 

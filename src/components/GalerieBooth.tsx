@@ -6,7 +6,7 @@ import { api, qs, type CreneauBoothGalerie, type PagePhotosBooth, type PhotoBoot
 import { Chargement, Erreur, Vide } from "@/components/Etat";
 import { Modale } from "@/components/Modale";
 import { FlecheModale, LARGEUR_MODALE_LARGE, useGlissement } from "@/components/NavigationModale";
-import { dateHeure, nombre } from "@/lib/format";
+import { dateHeure, euros, nombre } from "@/lib/format";
 
 // Galerie d'un créneau booth (docs/photos-booth-dans-regie.md de l'API) : un événement booth tourne sur une borne du
 // lieu, mais ses photos restent chez Booth. L'API lit la liste chez Booth (bornes du lieu, période du créneau) ; les
@@ -42,13 +42,22 @@ export function GalerieBooth({ lieuId, creneau, du, au }: { lieuId: number; cren
 
   return (
     <>
+      {/* Mêmes chiffres que la galerie des événements Régie (retour du 24/12) : photos, séances payées, encaissé */}
       <p className="text-sm text-ink-2">
         Événement booth <span className="font-semibold text-ink">{creneau.code}</span>
-        {creneau.nom && <> · {creneau.nom}</>} : les photos restent chez Booth et s&apos;affichent ici sans copie.
+        {creneau.nom && <> · {creneau.nom}</>}
         {d && (
           <>
-            {" "}
+            {" · "}
             <span className="font-semibold tabular text-ink">{nombre(d.total)}</span> photo{d.total > 1 ? "s" : ""}
+            {d.ventes && (
+              <>
+                {" · "}
+                <span className="font-semibold tabular text-ink">{nombre(d.ventes.seancesPayees)}</span> séance{d.ventes.seancesPayees > 1 ? "s" : ""} payée
+                {d.ventes.seancesPayees > 1 ? "s" : ""} · <span className="font-semibold tabular text-ink">{euros(d.ventes.montantTtcCents)}</span> encaissés
+                <span className="text-ink-muted"> (ventes acceptées de cet événement, hors cartes de test)</span>
+              </>
+            )}
             {d.bornes.length > 0 && <> · borne{d.bornes.length > 1 ? "s" : ""} {d.bornes.join(", ")}</>}
             {(d.du || d.au) && (
               <span className="text-ink-muted">
